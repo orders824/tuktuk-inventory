@@ -36,10 +36,48 @@ tr.near{background:#fff0c2}tr.expired{background:#ffd8d4}
 .label{width:240px;background:#fff;color:#000;border:2px solid #000;padding:10px;text-align:center;break-inside:avoid}
 .label img,.label canvas{margin:auto;max-width:100%}
 @media print{header,nav,#msg,.noprint{display:none!important}body{background:#fff}}
+/* Phone and tablet design */
+@media screen and (max-width:1024px), screen and (pointer:coarse) and (max-width:1366px){
+:root{--g:#14463a;--line:#dfe4e2;--muted:#5d6b66}
+body{background:#f3f5f4;font-size:16px;line-height:1.45;padding-bottom:calc(90px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
+.ico{display:none}
+header{position:sticky;top:0;z-index:4;background:var(--g);color:#fff;border-bottom:3px solid var(--y);padding:10px 16px;min-height:60px}
+h1{font-size:18px;letter-spacing:.02em}
+header button.alt{min-height:40px;background:transparent;color:#fff;border:1px solid #ffffff80;font-size:14px}
+main{padding:16px}
+h2{font-size:21px;color:var(--g);margin:4px 0 14px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:4;flex-wrap:nowrap;overflow-x:auto;gap:4px;background:#fff;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 10px #0000000f}
+nav button{flex:1 0 auto;min-width:88px;max-width:150px;border:0;font-size:13px;line-height:1.2;color:var(--muted)}
+nav button.on{background:#e5efeb;color:var(--g);box-shadow:inset 0 3px var(--g)}
+.box{border-color:var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 4px #0000000d}
+label{font-size:14px;color:var(--muted);margin:12px 0}
+input,select{font-size:16px;border:1px solid #c3ccc8;border-radius:8px;color:#17211d;width:100%}
+input:focus,select:focus,button:focus-visible{outline:3px solid #14463a55;outline-offset:1px}
+button{border-radius:8px;border-width:1px;font-weight:600}
+.box>button{width:100%;margin-top:8px}
+.row{gap:10px;margin-top:6px}
+#login{margin:32px 16px;padding:24px}#login button{width:100%;margin-top:12px}
+#login h2{text-align:center}
+#msg{bottom:calc(86px + env(safe-area-inset-bottom,0px));box-shadow:0 4px 14px #0003}
+.scroll{border:1px solid var(--line);border-radius:12px;-webkit-overflow-scrolling:touch}
+th{font-size:13px;color:var(--muted);background:#eef2f0}
+}
+@media screen and (min-width:701px) and (max-width:1024px){main>.box{padding:24px}}
+@media screen and (max-width:700px){
+.scroll{border:0;background:none;overflow:visible}
+table,tbody,tr,td{display:block;width:100%}
+tr:first-child{display:none}
+tr{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 14px;margin-bottom:12px}
+tr.near{background:#fff3cc;border-color:#d9a400}tr.expired{background:#ffe3e0;border-color:var(--r)}
+td{display:flex;justify-content:space-between;gap:16px;white-space:normal;text-align:right;padding:7px 0;border-bottom:1px solid #0000000f;overflow-wrap:anywhere}
+td:last-child{border-bottom:0}
+td[data-l]:not([data-l=""])::before{content:attr(data-l);color:var(--muted);font-size:13px;text-align:left}
+td button{flex:1}
+}
 </style>
 </head>
 <body>
-<header><h1>🛺 tuk tuk Pantry</h1><button id="out" class="alt" hidden>Logout</button></header>
+<header><h1><span class="ico">🛺 </span>tuk tuk Pantry</h1><button id="out" class="alt" hidden>Logout</button></header>
 <div id="login" class="box">
   <h2>Log in</h2>
   <label>Email<input id="em" type="email" value="orders@tuktukpantry.com"></label>
@@ -178,6 +216,9 @@ function labels(qrs){
   $('cp').oninput=draw;draw();
   $('pt').onclick=()=>window.print();$('bk').onclick=()=>show(page);
 }
+// Give each table cell its column name, used by the phone card layout
+new MutationObserver(()=>document.querySelectorAll('table').forEach(t=>{const h=[...t.querySelectorAll('th')].map(x=>x.textContent.replace(/_/g,' '));t.querySelectorAll('td').forEach(d=>d.dataset.l=h[d.cellIndex]||'')})).observe($('main'),{childList:true,subtree:true});
+$('nav').addEventListener('click',e=>e.target.scrollIntoView({inline:'center',block:'nearest'}));
 if(token)start();
 </script>
 </body>
