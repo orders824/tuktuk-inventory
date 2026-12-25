@@ -94,6 +94,17 @@ body:has(#login:not([hidden])) header{display:none}
 #login label.check{display:flex;align-items:center;gap:8px;font-weight:400}
 label.check input{display:inline;width:20px;min-height:20px;margin:0}
 #login button{width:100%;margin-top:12px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+@media(min-width:700px){.tiles{grid-template-columns:repeat(4,1fr)}}
+button.tile{background:#fff;color:#555;border:1px solid #e6ded8;border-top:5px solid var(--g);padding:14px 8px;font-size:14px}
+button.tile b{display:block;font-size:34px;color:var(--g)}
+button.tile.warn{border-top-color:var(--o)}button.tile.warn b{color:var(--od)}
+h3{margin:0 0 8px;color:var(--g);font-size:17px}
+.box button.item{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;margin-top:8px;text-align:left;background:#fff;color:#17211d;border:1px solid #e6ded8;font-weight:400}
+.box button.item b{white-space:nowrap}
+.box button.item.warn{background:#fff3e0;border-color:var(--o)}.box button.item.bad{background:#ffe3e0;border-color:var(--r)}
+.bar{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:10px 0}
+.bar i{grid-column:1/-1;height:10px;border-radius:5px;background:var(--o)}
 </style>
 </head>
 <body>
@@ -135,6 +146,8 @@ async function live(find){
 const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products'];
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
 const expanded=new Set();
+const LOW_STOCK=3;
+let preset=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{token=sessionStorage.getItem('t')||''}catch(e){}
@@ -155,7 +168,7 @@ function start(){$('login').hidden=true;$('nav').hidden=$('out').hidden=false;lo
 $('go').onclick=()=>server('login',[$('em').value,$('pw').value],t=>{token=t;$('pw').value='';try{sessionStorage.setItem('t',t)}catch(e){}start()});
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('out').onclick=()=>api('logout',{},signedOut);
-PAGES.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;show(p)}};$('nav').appendChild(b)});
+PAGES.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;p==='Dashboard'?load():show(p)}};$('nav').appendChild(b)});
 
 const prod=id=>db.products.find(p=>p.Product_ID===id)||{};
 const field=(id,l,type='text',v='')=>`<label>${l}<input id="${id}" type="${type}" value="${esc(v)}" ${type==='number'?'min="1" inputmode="numeric"':''}></label>`;
@@ -176,6 +189,7 @@ function show(p){
   [...$('nav').children].forEach(b=>b.className=b.textContent===p?'on':'');
   const m=$('main');m.innerHTML=`<h2 class="noprint">${esc(p)}</h2>`;
   const add=h=>m.insertAdjacentHTML('beforeend',h);
+  if(p==='Dashboard'&&db)dashboard(add);
   if(p==='Brands & Products'){
     let id='';
     add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit (pcs, g, ml)','text','pcs')}<div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
@@ -219,6 +233,7 @@ function show(p){
         if(d.all)labels(groups[d.all].list.map(x=>x.QR_No));
         if(d.open&&confirm('Open this box? All its pieces move to Sample Products.'))save('openSample',{qr:d.open},'Box opened. Pieces added to samples.');
         if(d.print)labels([d.print])}};
+    if(preset){$('s').value=preset.s||'';$('fe').value=preset.fe||'';preset=null}
     ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();
   }
   if(p==='Sample Products'){
@@ -259,6 +274,27 @@ function openBox(id,qty){
     $('found').innerHTML=`<p><b>${esc(s.Product_Name)}</b><br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Pieces in box: ${esc(s.Pieces_Per_Box)}<br>${qty?`Samples to remove: ${qty}<br>`:''}Sample balance after: ${left}</p><button id="ok">Open this box</button>`;
     $('ok').onclick=()=>save('openSample',{qr:s.QR_No,id,qty},'Box opened. Sample balance updated.')})});
   live($('find').onclick);
+}
+function dashboard(add){
+  const sum=a=>a.reduce((t,s)=>t+Number(s.Boxes),0);
+  const stock=db.stock.map(s=>({...s,left:days(s.Expiry_Date)}));
+  const soon=stock.filter(s=>s.left<=60);
+  const title=p=>`${p.Product_Name} (${p.Brand}, ${p.Pieces_Per_Box} ${p.Unit})`;
+  const item=(text,note,attr,cls='')=>`<button class="item ${cls}" ${attr}><span>${esc(text)}</span><b>${esc(note)}</b></button>`;
+  const section=(head,list)=>`<div class="box"><h3>${head}</h3>${list.join('')||'<p>All good.</p>'}</div>`;
+  const tile=(n,label,attr,cls='')=>`<button class="tile ${cls}" ${attr}><b>${n}</b>${label}</button>`;
+  const batches=Object.values(soon.reduce((o,s)=>{const k=[s.Product_ID,s.Batch_No,s.Expiry_Date].join('|');(o[k]=o[k]||{...s,n:0}).n+=Number(s.Boxes);return o},{})).sort((a,b)=>a.left-b.left);
+  const low=db.products.map(p=>({p,n:sum(stock.filter(s=>s.Product_ID===p.Product_ID))})).filter(x=>x.n<=LOW_STOCK).sort((a,b)=>a.n-b.n);
+  const gone=db.products.filter(p=>db.samples[p.Product_ID]===0);
+  const byBrand=brands().map(b=>[b,sum(stock.filter(s=>prod(s.Product_ID).Brand===b))]).sort((a,b)=>b[1]-a[1]);
+  const max=Math.max(1,...byBrand.map(x=>x[1]));
+  add(`<div class="tiles">${tile(sum(stock),'Boxes in stock','data-go="In Stock"')}${tile(sum(soon.filter(s=>s.left>0)),'Expiring in 60 days','data-go="In Stock" data-fe="60"','warn')}${tile(db.outToday,'Dispatched today','data-go="Dispatch"')}${tile(db.addedToday,'Added today','data-go="In Stock"')}</div>
+  <div class="box row"><button data-go="Stock Update">Add stock</button><button data-go="Dispatch" data-click="scan">Scan dispatch</button><button data-go="Sample Products" data-click="new">Open sample box</button></div>
+  ${section('Expired and expiring soon',batches.map(s=>item(`${title(prod(s.Product_ID))}, batch ${s.Batch_No}`,`${s.n} box(es), ${s.left<=0?'EXPIRED':s.left+' days'}`,`data-go="In Stock" data-s="${esc(s.Batch_No)}"`,s.left<=0?'bad':'warn')))}
+  ${section(`Low stock (${LOW_STOCK} boxes or fewer)`,low.map(x=>item(title(x.p),x.n+' box(es)',`data-go="${x.n?'In Stock':'Stock Update'}" data-s="${x.n?esc(x.p.Product_ID):''}"`)))}
+  ${section('Samples finished',gone.map(p=>item(title(p),'Open a box','data-go="Sample Products"')))}
+  ${section('Stock by brand',byBrand.map(([b,n])=>`<div class="bar"><span>${esc(b)}</span><b>${n}</b><i style="width:${n/max*100}%"></i></div>`))}`);
+  $('main').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const d=el.dataset;page=d.go;preset=d.go==='In Stock'?{s:d.s,fe:d.fe}:null;show(page);scrollTo(0,0);if(d.click)$(d.click).click()});
 }
 function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show boxes" for a single label.')}
 function labels(qrs){
