@@ -189,12 +189,12 @@ function show(p){
       const out=[];
       groups.forEach((g,i)=>{const s=g.list[0],cls=s.left<=0?'expired':s.left<=60?'near':'',on=expanded.has(g.k);
         out.push(`<tr class="${cls}">${cells([...info(s),g.list.length,s.Status,s.Batch_No,s.Expiry_Date])}<td><button data-show="${i}">${on?'Hide':'Show'} boxes</button> <button class="alt" data-all="${i}">Print labels</button></td></tr>`);
-        if(on)g.list.forEach(b=>out.push(`<tr class="${cls}"><td colspan="10">${esc(b.QR_No)} ${b.Status==='Sealed'?`<button data-open="${esc(b.QR_No)}">Mark opened</button> `:''}<button class="alt" data-print="${esc(b.QR_No)}">Label</button></td></tr>`))});
+        if(on)g.list.forEach(b=>out.push(`<tr class="${cls}"><td colspan="10">${esc(b.QR_No)} <button data-open="${esc(b.QR_No)}">Open box</button> <button class="alt" data-print="${esc(b.QR_No)}">Label</button></td></tr>`))});
       $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of Boxes','Status','Batch','Expiry',''],out);
       $('list').onclick=e=>{const d=e.target.dataset;
         if(d.show){const k=groups[d.show].k;expanded.has(k)?expanded.delete(k):expanded.add(k);draw()}
         if(d.all)labels(groups[d.all].list.map(x=>x.QR_No));
-        if(d.open&&confirm('Mark this box as opened?'))save('open',{qr:d.open},'Marked opened.');
+        if(d.open&&confirm('Open this box? All its pieces move to Sample Products.'))save('openSample',{qr:d.open},'Box opened. Pieces added to samples.');
         if(d.print)labels([d.print])}};
     ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();
   }
