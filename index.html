@@ -175,16 +175,11 @@ function show(p){
     $('re').onclick=()=>reprint();
   }
   if(p==='Dispatch'){
-    add(`<div class="box"><div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden>${field('qr','Or type the QR number')}<button class="alt" id="find">Find</button></div><div id="found"></div>`);
+    add(`<div class="box">${scanner}</div><div id="found"></div>`);
     const find=()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
       $('found').innerHTML=`<div class="box"><h2>${esc(s.Product_Name)}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>1 box of ${esc(s.Pieces_Per_Box)} ${esc(s.Unit)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm: remove this 1 box</button></div>`;
       $('ok').onclick=()=>save('dispatch',{qr:s.QR_No},'Dispatched.')})};
-    $('find').onclick=find;
-    $('scan').onclick=()=>live(find);$('photo').onclick=()=>{stopCam();$('cam').click()};
-    $('cam').onchange=()=>{const f=$('cam').files[0];if(!f)return;const img=new Image();
-      img.onload=()=>{let code;for(const max of [1200,800,1800]){const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(code)break}
-        URL.revokeObjectURL(img.src);$('cam').value='';if(!code)return say('No QR found. Move closer, hold steady and try again.',true);$('qr').value=code.data;find()};
-      img.onerror=()=>say('Could not read that photo.',true);img.src=URL.createObjectURL(f)};
+    wireScanner(find);
   }
   if(p==='In Stock'){
     add(`<div class="row">${field('s','Search name, ID, batch or QR','search')}<label>Brand<select id="fb">${options(brands().map(b=>[b,b]),'All brands')}</select></label><label>Status<select id="fs">${options([['Sealed','Sealed'],['Opened','Opened']],'All')}</select></label><label>Expiry<select id="fe">${options([[90,'Within 90 days'],[60,'Within 60 days'],[30,'Within 30 days'],[-1,'Expired']],'All')}</select></label></div><p>Yellow: expires within 60 days. Red: expired or expires today.</p><div id="list"></div>`);
@@ -204,16 +199,47 @@ function show(p){
     ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();
   }
   if(p==='Sample Products'){
-    add(`<div class="box">${picker()}${field('n','No. of samples','number')}<div class="row"><button id="ad">Add samples</button><button class="alt" id="rm">Remove samples</button></div></div><div id="list"></div>`);
-    wirePicker();
-    $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of samples'],db.products.filter(x=>db.samples[x.Product_ID]>0).map(x=>`<tr>${cells([...info(x),db.samples[x.Product_ID]])}</tr>`));
-    const send=remove=>save('sample',{id:$('pr').value,qty:$('n').value,remove},remove?'Samples removed.':'Samples added.');
-    $('ad').onclick=()=>send(false);$('rm').onclick=()=>send(true);
+    add(`<button id="new">Open a box for samples</button><div id="panel"></div><div id="list"></div>`);
+    const list=db.products.filter(x=>x.Product_ID in db.samples);
+    $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of samples',''],list.map(x=>{const n=db.samples[x.Product_ID],id=esc(x.Product_ID);
+      return `<tr class="${n>0?'':'expired'}">${cells([...info(x),n>0?n:'Gone'])}<td>${n>0?`<button data-rm="${id}">Remove samples</button>`:`<button data-scan="${id}">Scan a box</button>`}</td></tr>`}));
+    $('new').onclick=()=>openBox('',0);
+    $('list').onclick=e=>{const d=e.target.dataset;if(d.scan)openBox(d.scan,0);if(d.rm)removeForm(d.rm)};
   }
   if(p==='Change Password'){
     add(`<div class="box">${field('o','Current password','password')}${field('n','New password (8 or more characters)','password')}${field('c','Repeat new password','password')}<button id="cp">Change password</button></div>`);
     $('cp').onclick=()=>{if($('n').value!==$('c').value)return say('New passwords do not match.',true);api('password',{old:$('o').value,next:$('n').value},()=>{signedOut();say('Password changed. Log in again.')})};
   }
+}
+const scanner=`<div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden><label>Or type the QR number<input id="qr"></label><button class="alt" id="find">Find</button>`;
+function wireScanner(find){
+  $('find').onclick=find;
+  $('scan').onclick=()=>live(find);$('photo').onclick=()=>{stopCam();$('cam').click()};
+  $('cam').onchange=()=>{const f=$('cam').files[0];if(!f)return;const img=new Image();
+    img.onload=()=>{let code;for(const max of [1200,800,1800]){const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(code)break}
+      URL.revokeObjectURL(img.src);$('cam').value='';if(!code)return say('No QR found. Move closer, hold steady and try again.',true);$('qr').value=code.data;find()};
+    img.onerror=()=>say('Could not read that photo.',true);img.src=URL.createObjectURL(f)};
+}
+function removeForm(id){
+  stopCam();const have=db.samples[id]||0;
+  $('panel').innerHTML=`<div class="box"><h2>${esc(prod(id).Product_Name)}</h2><p>Samples available: ${have}</p>${field('n','No. of samples to remove','number')}<button id="rm">Remove</button></div>`;
+  scrollTo(0,0);
+  $('rm').onclick=()=>{const qty=Number($('n').value);
+    if(!Number.isInteger(qty)||qty<1)return say('Enter the number of samples.',true);
+    if(qty>have){say(`Only ${have} samples left. Scan a box of this product.`,true);return openBox(id,qty)}
+    save('sample',{id,qty},'Samples removed.',()=>{show(page);if(!db.samples[id]){say('Sample products are gone. Scan a box of this product.',true);openBox(id,0)}})};
+}
+function openBox(id,qty){
+  stopCam();
+  $('panel').innerHTML=`<div class="box"><h2>${id?'Scan a box of '+esc(prod(id).Product_Name):'Scan a box to open'}</h2>${scanner}<div id="found"></div></div>`;
+  scrollTo(0,0);
+  wireScanner(()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
+    if(id&&s.Product_ID!==id)return say('Wrong product. Scan a box of the same product.',true);
+    const have=db.samples[s.Product_ID]||0,left=have+Number(s.Pieces_Per_Box)-qty;
+    if(left<0)return say('One box is not enough. Remove a smaller number.',true);
+    $('found').innerHTML=`<p><b>${esc(s.Product_Name)}</b><br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Pieces in box: ${esc(s.Pieces_Per_Box)}<br>${qty?`Samples to remove: ${qty}<br>`:''}Sample balance after: ${left}</p><button id="ok">Open this box</button>`;
+    $('ok').onclick=()=>save('openSample',{qr:s.QR_No,id,qty},'Box opened. Sample balance updated.')})});
+  live($('find').onclick);
 }
 function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show boxes" for a single label.')}
 function labels(qrs){
