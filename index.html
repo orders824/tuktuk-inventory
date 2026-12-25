@@ -111,6 +111,7 @@ async function live(find){
 }
 const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products','Change Password'];
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
+const expanded=new Set();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{token=sessionStorage.getItem('t')||''}catch(e){}
@@ -176,7 +177,7 @@ function show(p){
   if(p==='Dispatch'){
     add(`<div class="box"><div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden>${field('qr','Or type the QR number')}<button class="alt" id="find">Find</button></div><div id="found"></div>`);
     const find=()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
-      $('found').innerHTML=`<div class="box"><h2>${esc(s.Product_Name)}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Boxes: ${esc(s.Boxes)} × ${esc(s.Pieces_Per_Box)} ${esc(s.Unit)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm dispatch of all ${esc(s.Boxes)} boxes</button></div>`;
+      $('found').innerHTML=`<div class="box"><h2>${esc(s.Product_Name)}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>1 box of ${esc(s.Pieces_Per_Box)} ${esc(s.Unit)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm: remove this 1 box</button></div>`;
       $('ok').onclick=()=>save('dispatch',{qr:s.QR_No},'Dispatched.')})};
     $('find').onclick=find;
     $('scan').onclick=()=>live(find);$('photo').onclick=()=>{stopCam();$('cam').click()};
@@ -189,9 +190,18 @@ function show(p){
     add(`<div class="row">${field('s','Search name, ID, batch or QR','search')}<label>Brand<select id="fb">${options(brands().map(b=>[b,b]),'All brands')}</select></label><label>Status<select id="fs">${options([['Sealed','Sealed'],['Opened','Opened']],'All')}</select></label><label>Expiry<select id="fe">${options([[90,'Within 90 days'],[60,'Within 60 days'],[30,'Within 30 days'],[-1,'Expired']],'All')}</select></label></div><p>Yellow: expires within 60 days. Red: expired or expires today.</p><div id="list"></div>`);
     const draw=()=>{const q=$('s').value.toLowerCase(),e=$('fe').value;
       const rows=db.stock.map(s=>({...prod(s.Product_ID),...s,left:days(s.Expiry_Date)})).filter(s=>[...info(s),s.Batch_No,s.QR_No].join(' ').toLowerCase().includes(q)&&(!$('fb').value||s.Brand===$('fb').value)&&(!$('fs').value||s.Status===$('fs').value)&&(!e||(e<0?s.left<=0:s.left>0&&s.left<=+e))).sort((a,b)=>a.left-b.left);
-      $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','Boxes','Status','Batch','Expiry','QR',''],rows.map(s=>`<tr class="${s.left<=0?'expired':s.left<=60?'near':''}">${cells([...info(s),s.Boxes,s.Status,s.Batch_No,s.Expiry_Date,s.QR_No])}<td>${s.Status==='Sealed'?`<button data-open="${esc(s.QR_No)}">Mark opened</button> `:''}<button class="alt" data-print="${esc(s.QR_No)}">Label</button></td></tr>`))};
+      const groups=Object.values(rows.reduce((o,s)=>{const k=[s.Product_ID,s.Batch_No,s.Production_Date,s.Expiry_Date,s.Status].join('|');(o[k]=o[k]||{k,list:[]}).list.push(s);return o},{}));
+      const out=[];
+      groups.forEach((g,i)=>{const s=g.list[0],cls=s.left<=0?'expired':s.left<=60?'near':'',on=expanded.has(g.k);
+        out.push(`<tr class="${cls}">${cells([...info(s),g.list.length,s.Status,s.Batch_No,s.Expiry_Date])}<td><button data-show="${i}">${on?'Hide':'Show'} boxes</button> <button class="alt" data-all="${i}">Print labels</button></td></tr>`);
+        if(on)g.list.forEach(b=>out.push(`<tr class="${cls}"><td colspan="10">${esc(b.QR_No)} ${b.Status==='Sealed'?`<button data-open="${esc(b.QR_No)}">Mark opened</button> `:''}<button class="alt" data-print="${esc(b.QR_No)}">Label</button></td></tr>`))});
+      $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of Boxes','Status','Batch','Expiry',''],out);
+      $('list').onclick=e=>{const d=e.target.dataset;
+        if(d.show){const k=groups[d.show].k;expanded.has(k)?expanded.delete(k):expanded.add(k);draw()}
+        if(d.all)labels(groups[d.all].list.map(x=>x.QR_No));
+        if(d.open&&confirm('Mark this box as opened?'))save('open',{qr:d.open},'Marked opened.');
+        if(d.print)labels([d.print])}};
     ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();
-    $('list').onclick=e=>{const d=e.target.dataset;if(d.open&&confirm('Mark as opened?'))save('open',{qr:d.open},'Marked opened.');if(d.print)labels([d.print])};
   }
   if(p==='Sample Products'){
     add(`<div class="box">${picker()}${field('n','No. of samples','number')}<div class="row"><button id="ad">Add samples</button><button class="alt" id="rm">Remove samples</button></div></div><div id="list"></div>`);
@@ -205,10 +215,7 @@ function show(p){
     $('cp').onclick=()=>{if($('n').value!==$('c').value)return say('New passwords do not match.',true);api('password',{old:$('o').value,next:$('n').value},()=>{signedOut();say('Password changed. Log in again.')})};
   }
 }
-function reprint(){
-  $('main').innerHTML='<h2>Reprint labels</h2>'+table(['QR','Product','Batch',''],db.stock.slice().reverse().map(s=>`<tr>${cells([s.QR_No,prod(s.Product_ID).Product_Name,s.Batch_No])}<td><button data-q="${esc(s.QR_No)}">Label</button></td></tr>`));
-  $('main').querySelector('table').onclick=e=>{if(e.target.dataset.q)labels([e.target.dataset.q])};
-}
+function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show boxes" for a single label.')}
 function labels(qrs){
   $('main').innerHTML='<div class="noprint box"><label>Copies of each label<input id="cp" type="number" min="1" max="100" value="1"></label><div class="row"><button id="pt">Print</button><button class="alt" id="bk">Back</button></div></div><div id="labels"></div>';
   const draw=()=>{$('labels').innerHTML='';qrs.forEach(q=>{const s=db.stock.find(x=>x.QR_No===q);if(!s)return;const p=prod(s.Product_ID);
@@ -217,7 +224,7 @@ function labels(qrs){
   $('pt').onclick=()=>window.print();$('bk').onclick=()=>show(page);
 }
 // Give each table cell its column name, used by the phone card layout
-new MutationObserver(()=>document.querySelectorAll('table').forEach(t=>{const h=[...t.querySelectorAll('th')].map(x=>x.textContent.replace(/_/g,' '));t.querySelectorAll('td').forEach(d=>d.dataset.l=h[d.cellIndex]||'')})).observe($('main'),{childList:true,subtree:true});
+new MutationObserver(()=>document.querySelectorAll('table').forEach(t=>{const h=[...t.querySelectorAll('th')].map(x=>x.textContent.replace(/_/g,' '));t.querySelectorAll('td').forEach(d=>d.dataset.l=d.colSpan>1?'':h[d.cellIndex]||'')})).observe($('main'),{childList:true,subtree:true});
 $('nav').addEventListener('click',e=>e.target.scrollIntoView({inline:'center',block:'nearest'}));
 if(token)start();
 </script>
