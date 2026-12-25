@@ -109,7 +109,7 @@ async function live(find){
     tick();
   }catch(e){stopCam();say('Camera not available. Allow camera access, or take a photo instead.',true)}
 }
-const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products','Change Password'];
+const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products'];
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
 const expanded=new Set();
 const $=id=>document.getElementById(id);
@@ -205,10 +205,6 @@ function show(p){
       return `<tr class="${n>0?'':'expired'}">${cells([...info(x),n>0?n:'Gone'])}<td>${n>0?`<button data-rm="${id}">Remove samples</button>`:`<button data-scan="${id}">Scan a box</button>`}</td></tr>`}));
     $('new').onclick=()=>openBox('',0);
     $('list').onclick=e=>{const d=e.target.dataset;if(d.scan)openBox(d.scan,0);if(d.rm)removeForm(d.rm)};
-  }
-  if(p==='Change Password'){
-    add(`<div class="box">${field('o','Current password','password')}${field('n','New password (8 or more characters)','password')}${field('c','Repeat new password','password')}<button id="cp">Change password</button></div>`);
-    $('cp').onclick=()=>{if($('n').value!==$('c').value)return say('New passwords do not match.',true);api('password',{old:$('o').value,next:$('n').value},()=>{signedOut();say('Password changed. Log in again.')})};
   }
 }
 const scanner=`<div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden><label>Or type the QR number<input id="qr"></label><button class="alt" id="find">Find</button>`;
