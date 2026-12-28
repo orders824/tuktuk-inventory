@@ -289,7 +289,7 @@ function dashboard(add){
   const gone=db.products.filter(p=>db.samples[p.Product_ID]===0);
   const byBrand=brands().map(b=>[b,sum(stock.filter(s=>prod(s.Product_ID).Brand===b))]).sort((a,b)=>b[1]-a[1]);
   const max=Math.max(1,...byBrand.map(x=>x[1]));
-  add(`<div class="tiles">${tile(sum(stock),'Boxes in stock','data-go="In Stock"')}${tile(sum(soon.filter(s=>s.left>0)),'Expiring in 60 days','data-go="In Stock" data-fe="60"','warn')}${tile(db.outToday,'Dispatched today','data-go="Dispatch"')}${tile(db.addedToday,'Added today','data-go="In Stock"')}</div>
+  add(`<div class="tiles">${tile(sum(stock),'Boxes in stock','data-go="In Stock"')}${tile(sum(soon.filter(s=>s.left>0)),'Expiring in 60 days','data-go="In Stock" data-fe="60"','warn')}${tile(db.outToday??'–','Dispatched today','data-go="Dispatch"')}${tile(db.addedToday??sum(stock.filter(x=>String(x.Added_At).startsWith(db.today))),'Added today','data-go="In Stock"')}</div>
   <div class="box row"><button data-go="Stock Update">Add stock</button><button data-go="Dispatch" data-click="scan">Scan dispatch</button><button data-go="Sample Products" data-click="new">Open sample box</button></div>
   ${section('Expired and expiring soon',batches.map(s=>item(`${title(prod(s.Product_ID))}, batch ${s.Batch_No}`,`${s.n} box(es), ${s.left<=0?'EXPIRED':s.left+' days'}`,`data-go="In Stock" data-s="${esc(s.Batch_No)}"`,s.left<=0?'bad':'warn')))}
   ${section(`Low stock (${LOW_STOCK} boxes or fewer)`,low.map(x=>item(title(x.p),x.n+' box(es)',`data-go="${x.n?'In Stock':'Stock Update'}" data-s="${x.n?esc(x.p.Product_ID):''}"`)))}
