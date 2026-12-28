@@ -174,12 +174,13 @@ const prod=id=>db.products.find(p=>p.Product_ID===id)||{};
 const field=(id,l,type='text',v='')=>`<label>${l}<input id="${id}" type="${type}" value="${esc(v)}" ${type==='number'?'min="1" inputmode="numeric"':''}></label>`;
 const table=(heads,rows)=>`<div class="scroll"><table><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${heads.length}">Nothing here yet.</td></tr>`}</table></div>`;
 const cells=a=>a.map(v=>`<td>${esc(v)}</td>`).join('');
-const info=p=>[p.Product_ID,p.Product_Name,p.Brand,p.Pieces_Per_Box,p.Unit];
+const full=p=>`${p.Product_Name}-${p.Unit} X ${p.Pieces_Per_Box}`;
+const info=p=>[p.Product_ID,full(p),p.Brand];
 const brands=()=>[...new Set(db.products.map(p=>p.Brand))].sort();
 const options=(a,first)=>`<option value="">${first}</option>`+a.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
 const picker=()=>`<label>Brand<select id="br">${options(brands().map(b=>[b,b]),'Choose brand')}</select></label><label>Product<select id="pr"></select></label><p id="auto"></p>`;
 function wirePicker(){
-  const fill=()=>{$('pr').innerHTML=options(db.products.filter(p=>p.Brand===$('br').value).map(p=>[p.Product_ID,`${p.Product_Name} (${p.Pieces_Per_Box} ${p.Unit})`]),'Choose product');$('auto').textContent=''};
+  const fill=()=>{$('pr').innerHTML=options(db.products.filter(p=>p.Brand===$('br').value).map(p=>[p.Product_ID,full(p)]),'Choose product');$('auto').textContent=''};
   $('br').onchange=fill;fill();
   $('pr').onchange=()=>{const p=prod($('pr').value);$('auto').textContent=p.Product_ID?`ID: ${p.Product_ID}. Pieces per box: ${p.Pieces_Per_Box}. Unit: ${p.Unit}.`:''};
 }
@@ -192,8 +193,8 @@ function show(p){
   if(p==='Dashboard'&&db)dashboard(add);
   if(p==='Brands & Products'){
     let id='';
-    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit (pcs, g, ml)','text','pcs')}<div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
-    const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['','Product_ID','Product name','Brand','Pieces','Unit'],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).map(x=>`<tr><td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td>${cells(info(x))}</tr>`))};
+    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
+    const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['','Product_ID','Product name','Brand'],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).map(x=>`<tr><td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td>${cells(info(x))}</tr>`))};
     $('s').oninput=draw;draw();
     $('list').onclick=e=>{id=e.target.dataset.id;if(!id)return;const x=prod(id);$('b').value=x.Brand;$('n').value=x.Product_Name;$('q').value=x.Pieces_Per_Box;$('u').value=x.Unit;scrollTo(0,0)};
     $('cl').onclick=()=>show(p);
@@ -204,7 +205,7 @@ function show(p){
     wirePicker();
     const read=()=>({id:$('pr').value,batch:$('bn').value.trim(),made:$('md').value,expiry:$('ex').value,boxes:$('bx').value});
     const check=x=>{const e=!x.id?'Choose a product.':!x.batch||!x.made||!x.expiry?'Fill in batch and both dates.':x.expiry<=x.made?'Expiry date must be after production date.':!(+x.boxes>=1&&Number.isInteger(+x.boxes))?'Enter the number of boxes.':'';if(e)say(e,true);return !e};
-    const draw=()=>{$('cart').innerHTML=cart.length?table(['Product','Batch','Boxes',''],cart.map((x,i)=>`<tr>${cells([prod(x.id).Product_Name,x.batch,x.boxes])}<td><button class="alt" data-i="${i}">Remove</button></td></tr>`)):''};
+    const draw=()=>{$('cart').innerHTML=cart.length?table(['Product','Batch','Boxes',''],cart.map((x,i)=>`<tr>${cells([full(prod(x.id)),x.batch,x.boxes])}<td><button class="alt" data-i="${i}">Remove</button></td></tr>`)):''};
     draw();
     $('cart').onclick=e=>{if(e.target.dataset.i){cart.splice(e.target.dataset.i,1);draw()}};
     $('nx').onclick=()=>{const x=read();if(!check(x))return;cart.push(x);['pr','bn','md','ex','bx'].forEach(i=>$(i).value='');$('auto').textContent='';draw();say('Added. Enter the next product.')};
@@ -214,7 +215,7 @@ function show(p){
   if(p==='Dispatch'){
     add(`<div class="box">${scanner}</div><div id="found"></div>`);
     const find=()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
-      $('found').innerHTML=`<div class="box"><h2>${esc(s.Product_Name)}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>1 box of ${esc(s.Pieces_Per_Box)} ${esc(s.Unit)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm: remove this 1 box</button></div>`;
+      $('found').innerHTML=`<div class="box"><h2>${esc(full(s))}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm: remove this 1 box</button></div>`;
       $('ok').onclick=()=>save('dispatch',{qr:s.QR_No},'Dispatched.')})};
     wireScanner(find);
   }
@@ -226,8 +227,8 @@ function show(p){
       const out=[];
       groups.forEach((g,i)=>{const s=g.list[0],cls=s.left<=0?'expired':s.left<=60?'near':'',on=expanded.has(g.k);
         out.push(`<tr class="${cls}">${cells([...info(s),g.list.length,s.Status,s.Batch_No,s.Expiry_Date])}<td><button data-show="${i}">${on?'Hide':'Show'} boxes</button> <button class="alt" data-all="${i}">Print labels</button></td></tr>`);
-        if(on)g.list.forEach(b=>out.push(`<tr class="${cls}"><td colspan="10">${esc(b.QR_No)} <button data-open="${esc(b.QR_No)}">Open box</button> <button class="alt" data-print="${esc(b.QR_No)}">Label</button></td></tr>`))});
-      $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of Boxes','Status','Batch','Expiry',''],out);
+        if(on)g.list.forEach(b=>out.push(`<tr class="${cls}"><td colspan="8">${esc(b.QR_No)} <button data-open="${esc(b.QR_No)}">Open box</button> <button class="alt" data-print="${esc(b.QR_No)}">Label</button></td></tr>`))});
+      $('list').innerHTML=table(['Product_ID','Product name','Brand','No. of Boxes','Status','Batch','Expiry',''],out);
       $('list').onclick=e=>{const d=e.target.dataset;
         if(d.show){const k=groups[d.show].k;expanded.has(k)?expanded.delete(k):expanded.add(k);draw()}
         if(d.all)labels(groups[d.all].list.map(x=>x.QR_No));
@@ -239,7 +240,7 @@ function show(p){
   if(p==='Sample Products'){
     add(`<button id="new">Open a box for samples</button><div id="panel"></div><div id="list"></div>`);
     const list=db.products.filter(x=>x.Product_ID in db.samples);
-    $('list').innerHTML=table(['Product_ID','Product name','Brand','Pieces','Unit','No. of samples',''],list.map(x=>{const n=db.samples[x.Product_ID],id=esc(x.Product_ID);
+    $('list').innerHTML=table(['Product_ID','Product name','Brand','No. of samples',''],list.map(x=>{const n=db.samples[x.Product_ID],id=esc(x.Product_ID);
       return `<tr class="${n>0?'':'expired'}">${cells([...info(x),n>0?n:'Gone'])}<td>${n>0?`<button data-rm="${id}">Remove samples</button>`:`<button data-scan="${id}">Scan a box</button>`}</td></tr>`}));
     $('new').onclick=()=>openBox('',0);
     $('list').onclick=e=>{const d=e.target.dataset;if(d.scan)openBox(d.scan,0);if(d.rm)removeForm(d.rm)};
@@ -256,7 +257,7 @@ function wireScanner(find){
 }
 function removeForm(id){
   stopCam();const have=db.samples[id]||0;
-  $('panel').innerHTML=`<div class="box"><h2>${esc(prod(id).Product_Name)}</h2><p>Samples available: ${have}</p>${field('n','No. of samples to remove','number')}<button id="rm">Remove</button></div>`;
+  $('panel').innerHTML=`<div class="box"><h2>${esc(full(prod(id)))}</h2><p>Samples available: ${have}</p>${field('n','No. of samples to remove','number')}<button id="rm">Remove</button></div>`;
   scrollTo(0,0);
   $('rm').onclick=()=>{const qty=Number($('n').value);
     if(!Number.isInteger(qty)||qty<1)return say('Enter the number of samples.',true);
@@ -265,13 +266,13 @@ function removeForm(id){
 }
 function openBox(id,qty){
   stopCam();
-  $('panel').innerHTML=`<div class="box"><h2>${id?'Scan a box of '+esc(prod(id).Product_Name):'Scan a box to open'}</h2>${scanner}<div id="found"></div></div>`;
+  $('panel').innerHTML=`<div class="box"><h2>${id?'Scan a box of '+esc(full(prod(id))):'Scan a box to open'}</h2>${scanner}<div id="found"></div></div>`;
   scrollTo(0,0);
   wireScanner(()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
     if(id&&s.Product_ID!==id)return say('Wrong product. Scan a box of the same product.',true);
     const have=db.samples[s.Product_ID]||0,left=have+Number(s.Pieces_Per_Box)-qty;
     if(left<0)return say('One box is not enough. Remove a smaller number.',true);
-    $('found').innerHTML=`<p><b>${esc(s.Product_Name)}</b><br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Pieces in box: ${esc(s.Pieces_Per_Box)}<br>${qty?`Samples to remove: ${qty}<br>`:''}Sample balance after: ${left}</p><button id="ok">Open this box</button>`;
+    $('found').innerHTML=`<p><b>${esc(full(s))}</b><br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Pieces in box: ${esc(s.Pieces_Per_Box)}<br>${qty?`Samples to remove: ${qty}<br>`:''}Sample balance after: ${left}</p><button id="ok">Open this box</button>`;
     $('ok').onclick=()=>save('openSample',{qr:s.QR_No,id,qty},'Box opened. Sample balance updated.')})});
   live($('find').onclick);
 }
@@ -279,7 +280,7 @@ function dashboard(add){
   const sum=a=>a.reduce((t,s)=>t+Number(s.Boxes),0);
   const stock=db.stock.map(s=>({...s,left:days(s.Expiry_Date)}));
   const soon=stock.filter(s=>s.left<=60);
-  const title=p=>`${p.Product_Name} (${p.Brand}, ${p.Pieces_Per_Box} ${p.Unit})`;
+  const title=p=>`${full(p)} (${p.Brand})`;
   const item=(text,note,attr,cls='')=>`<button class="item ${cls}" ${attr}><span>${esc(text)}</span><b>${esc(note)}</b></button>`;
   const section=(head,list)=>`<div class="box"><h3>${head}</h3>${list.join('')||'<p>All good.</p>'}</div>`;
   const tile=(n,label,attr,cls='')=>`<button class="tile ${cls}" ${attr}><b>${n}</b>${label}</button>`;
@@ -300,7 +301,7 @@ function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show 
 function labels(qrs){
   $('main').innerHTML='<div class="noprint box"><label>Copies of each label<input id="cp" type="number" min="1" max="100" value="1"></label><div class="row"><button id="pt">Print</button><button class="alt" id="bk">Back</button></div></div><div id="labels"></div>';
   const draw=()=>{$('labels').innerHTML='';qrs.forEach(q=>{const s=db.stock.find(x=>x.QR_No===q);if(!s)return;const p=prod(s.Product_ID);
-    for(let i=0;i<Math.min(+$('cp').value||1,100);i++){const d=document.createElement('div');d.className='label';d.innerHTML=`<div></div><b>${esc(p.Product_Name)}</b><br>${esc(p.Brand)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br><small>${esc(q)}</small>`;$('labels').appendChild(d);new QRCode(d.firstChild,{text:q,width:150,height:150})}})};
+    for(let i=0;i<Math.min(+$('cp').value||1,100);i++){const d=document.createElement('div');d.className='label';d.innerHTML=`<div></div><b>${esc(full(p))}</b><br>${esc(p.Brand)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br><small>${esc(q)}</small>`;$('labels').appendChild(d);new QRCode(d.firstChild,{text:q,width:150,height:150})}})};
   $('cp').oninput=draw;draw();
   $('pt').onclick=()=>window.print();$('bk').onclick=()=>show(page);
 }
