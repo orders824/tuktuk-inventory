@@ -115,7 +115,13 @@ main{max-width:none;margin:0;padding:0}
 .label img,.label canvas{max-width:none;width:48mm!important;height:48mm!important;margin:0 auto 3mm}
 .label canvas+img{margin-bottom:3mm}
 }
+.card{text-align:center}.card .main{width:100%;max-height:260px;object-fit:contain}.card .thumb{width:72px;height:72px;object-fit:cover;border:1px solid #ddd;border-radius:8px;display:block;margin:6px auto}
+#hud{position:sticky;top:66px;z-index:3;background:#17211dee;color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:8px;max-height:35vh;overflow:auto}
+#hud div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}#hud b{font-size:22px}#hud .full{color:#8fe38f}
+#map{border-radius:10px;margin-bottom:8px;z-index:0}
 </style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 </head>
 <body>
 <header><h1><img id="hlogo" alt="tuk tuk Pantry"><span>Inventory</span></h1><button id="out" class="alt" hidden>Logout</button></header>
@@ -123,7 +129,7 @@ main{max-width:none;margin:0;padding:0}
   <img id="logo" alt="tuk tuk Pantry" src="data:image/png;base64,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">
   <h2>Inventory Management</h2>
   <p>Sign in to continue</p>
-  <label>Email<input id="em" type="email" autocomplete="username" value="orders@tuktukpantry.com"></label>
+  <label>Email<input id="em" type="email" autocomplete="username"></label>
   <label>Password<input id="pw" type="password" autocomplete="current-password" placeholder="Enter your password"></label>
   <label class="check"><input id="eye" type="checkbox"> Show password</label>
   <button id="go">Sign in</button>
@@ -158,7 +164,6 @@ async function live(find,keep){
     tick();
   }catch(e){stopCam();say('Camera not available. Allow camera access, or take a photo instead.',true)}
 }
-const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products'];
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
 const expanded=new Set();
 let basket=[];
@@ -177,14 +182,13 @@ function server(fn,args,done){
   .then(r=>{if(r.error)return fail(new Error(r.error));end();say('');done(r.ok)},()=>fail(new Error('Could not reach the server. Check your internet and the API_URL.')));
 }
 const api=(a,d,done)=>server('api',[token,a,d,Date.now()+'-'+Math.random()],done);
-const load=then=>api('load',{},r=>{db=r;then?then():show(page)});
+const load=then=>api('load',{},r=>{db=r;menu();then?then():show(page)});
 function save(a,d,text,then){api(a,d,r=>load(()=>{then?then(r):show(page);say(text)}))}
-function signedOut(){token='';try{sessionStorage.removeItem('t')}catch(e){}$('login').hidden=false;$('nav').hidden=$('out').hidden=true;$('main').innerHTML=''}
+function signedOut(){stopTrip();clearInterval(poll);stopCam();order={};token='';try{sessionStorage.removeItem('t')}catch(e){}$('login').hidden=false;$('nav').hidden=$('out').hidden=true;$('main').innerHTML=''}
 function start(){$('login').hidden=true;$('nav').hidden=$('out').hidden=false;load()}
 $('go').onclick=()=>server('login',[$('em').value,$('pw').value],t=>{token=t;$('pw').value='';try{sessionStorage.setItem('t',t)}catch(e){}start()});
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('out').onclick=()=>api('logout',{},signedOut);
-PAGES.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;p==='Dashboard'?load():show(p)}};$('nav').appendChild(b)});
 
 const prod=id=>db.products.find(p=>p.Product_ID===id)||{};
 const field=(id,l,type='text',v='')=>`<label>${l}<input id="${id}" type="${type}" value="${esc(v)}" ${type==='number'?'min="1" inputmode="numeric"':''}></label>`;
@@ -204,17 +208,22 @@ const days=d=>{const n=s=>{const[a,b,c]=s.split('-');return Date.UTC(c,b-1,a)};r
 
 function show(p){
   [...$('nav').children].forEach(b=>b.className=b.textContent===p?'on':'');
+  clearInterval(poll);
   const m=$('main');m.innerHTML=`<h2 class="noprint">${esc(p)}</h2>`;
   const add=h=>m.insertAdjacentHTML('beforeend',h);
   if(p==='Dashboard'&&db)dashboard(add);
+  if(p==='Orders'||p==='My Orders')ordersPage(add);
+  if(p==='Shop')shop(add);
+  if(p==='Deliveries')deliveries(add);
+  if(p==='Users')users(add);
   if(p==='Brands & Products'){
     let id='';
-    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
+    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<label>Main image<input id="i1" type="file" accept="image/*"></label><label>Second image<input id="i2" type="file" accept="image/*"></label><div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
     const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['','Product_ID','Product name','Brand'],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).map(x=>`<tr><td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td>${cells(info(x))}</tr>`))};
     $('s').oninput=draw;draw();
     $('list').onclick=e=>{id=e.target.dataset.id;if(!id)return;const x=prod(id);$('b').value=x.Brand;$('n').value=x.Product_Name;$('q').value=x.Pieces_Per_Box;$('u').value=x.Unit;scrollTo(0,0)};
     $('cl').onclick=()=>show(p);
-    $('sv').onclick=()=>save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value},'Product saved.');
+    $('sv').onclick=async()=>{let image1,image2;try{image1=await shrink($('i1').files[0]);image2=await shrink($('i2').files[0])}catch(e){return say('Could not read that image. Try a JPG or PNG.',true)}save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value,image1,image2},'Product saved.')};
   }
   if(p==='Stock Update'){
     add(`<div class="box">${picker()}${field('bn','Batch No.')}<div class="row">${field('md','Production date','date')}${field('ex','Expiry date','date')}</div>${field('bx','No. of boxes','number')}<button class="alt" id="nx">Add next product</button></div><div id="cart"></div><div class="row"><button id="fin">Save and show labels</button><button class="alt" id="re">Reprint labels</button></div>`);
@@ -323,6 +332,81 @@ function dashboard(add){
   ${section('Samples finished',gone.map(p=>item(title(p),'Open a box','data-go="Sample Products"')))}
   ${section('Stock by brand',byBrand.map(([b,n])=>`<div class="bar"><span>${esc(b)}</span><b>${n}</b><i style="width:${n/max*100}%"></i></div>`))}`);
   $('main').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const d=el.dataset;page=d.go;preset=d.go==='In Stock'?{s:d.s,fe:d.fe}:null;show(page);scrollTo(0,0);if(d.click)$(d.click).click()});
+}
+const MENUS={admin:['Dashboard','Orders','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products','Users'],client:['Shop','My Orders'],driver:['Deliveries']};
+let poll,watch,trip='',lastSent=0,order={};
+function menu(){
+  const list=MENUS[db.role];if(!list.includes(page))page=list[0];
+  $('nav').innerHTML='';
+  list.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
+}
+const quiet=(a,d)=>fetch(API_URL,{method:'POST',body:JSON.stringify({fn:'api',args:[token,a,d,Date.now()+'-'+Math.random()]})}).then(r=>r.json());
+const shrink=file=>new Promise((ok,no)=>{if(!file)return ok('');const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8))};i.onerror=no;i.src=URL.createObjectURL(file)});
+const items=o=>JSON.parse(o.Items);
+const when=s=>{const[d,t]=s.split(' '),[a,b,c]=d.split('-');return new Date(`${c}-${b}-${a}T${t}+05:30`)};
+const mins=o=>o.Assigned_At?Math.round(((o.Delivered_At?when(o.Delivered_At):Date.now())-when(o.Assigned_At))/60000):0;
+const maps=o=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.Lat?o.Lat+','+o.Lng:o.Address);
+const orderText=o=>`<h3>${esc(o.Order_ID)}: ${esc(o.Status)}</h3><p><b>${esc(o.Client_Name)}</b>, ${esc(o.Phone)}<br>${esc(o.Address)}<br>Ordered ${esc(o.Created_At)}${o.Driver_Name?`<br>Driver: ${esc(o.Driver_Name)}, ${mins(o)} min`:''}</p><ul>${items(o).map(x=>`<li>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}: ${x.qty} box(es)</li>`).join('')}</ul>`;
+
+function shop(add){
+  add(`${db.products.map(p=>`<div class="box card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:''}${p.Image2?`<img class="thumb" src="${esc(p.Image2)}" alt="">`:''}<small>${esc(p.Brand)}</small><h3>${esc(full(p))}</h3><label>Boxes<input type="number" min="0" inputmode="numeric" data-id="${esc(p.Product_ID)}" value="${order[p.Product_ID]||''}"></label></div>`).join('')}
+  <div class="box"><h3>Delivery details</h3><label>Delivery address<input id="ad"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div>`);
+  const m=$('main');let at={};
+  m.querySelectorAll('[data-id]').forEach(i=>i.oninput=()=>order[i.dataset.id]=Number(i.value));
+  m.querySelectorAll('.thumb').forEach(t=>t.onclick=()=>{const b=t.parentElement.querySelector('.main');if(b)[b.src,t.src]=[t.src,b.src]});
+  $('loc').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{at={lat:p.coords.latitude,lng:p.coords.longitude};say('Location added.')},()=>say('Could not get your location.',true),{enableHighAccuracy:true});
+  $('place').onclick=()=>save('placeOrder',{items:Object.entries(order).filter(x=>x[1]>0).map(([id,qty])=>({id,qty})),address:$('ad').value,phone:$('ph').value,...at},'Order placed.',()=>{order={};page='My Orders';show(page)});
+}
+function track(o){
+  $('panel').innerHTML=`<div class="box"><h3>${esc(o.Order_ID)}</h3><p id="seen"></p><div id="map" style="height:300px"></div><a href="${maps(o)}" target="_blank">Open destination in Google Maps</a></div>`;
+  scrollTo(0,0);
+  const map=L.map('map').setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  if(o.Lat)L.circleMarker([o.Lat,o.Lng],{color:'#274e29',radius:10}).addTo(map).bindTooltip('Client',{permanent:true});
+  let van;
+  const draw=x=>{$('seen').textContent=`${x.Status}. ${mins(x)} min. ${x.Location_At?'Last location: '+x.Location_At:'Waiting for the driver to start the trip.'}`;
+    if(!x.Driver_Lat)return;const at=[+x.Driver_Lat,+x.Driver_Lng];
+    if(!van){van=L.circleMarker(at,{color:'#ed5d2a',radius:10,fillOpacity:1}).addTo(map).bindTooltip('Driver',{permanent:true});map.setView(at,14)}else van.setLatLng(at)};
+  draw(o);clearInterval(poll);
+  poll=setInterval(()=>{if(!$('map'))return clearInterval(poll);quiet('load',{}).then(r=>{const x=r.ok&&r.ok.orders.find(y=>y.Order_ID===o.Order_ID);if(x&&$('map'))draw(x)}).catch(()=>{})},20000);
+}
+function ordersPage(add){
+  add(`<div id="panel"></div>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}${db.role==='admin'&&o.Status==='New'?`<button data-pack="${i}">Dispatch</button>`:''}${o.Status!=='New'?`<button class="alt" data-track="${i}">${o.Status==='Delivered'?'View map':'Track live'}</button>`:''}</div>`).join('')||'<p>No orders yet.</p>'}`);
+  $('main').querySelectorAll('[data-pack]').forEach(b=>b.onclick=()=>pack(db.orders[b.dataset.pack]));
+  $('main').querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>track(db.orders[b.dataset.track]));
+}
+function pack(o){
+  stopCam();let got=[];
+  const want=items(o),drivers=db.users.filter(u=>u.Role==='driver');
+  $('main').innerHTML=`<h2>Dispatch ${esc(o.Order_ID)}</h2><div id="hud"></div><div class="box">${scanner}</div><div id="got"></div><div class="box"><label>Driver<select id="drv">${options(drivers.map(u=>[u.Email,u.Name]),'Choose driver')}</select></label><button id="as">Assign driver and dispatch</button></div>`;
+  scrollTo(0,0);
+  const box=q=>db.stock.find(x=>x.QR_No===q),count=id=>got.filter(q=>box(q).Product_ID===id).length;
+  const draw=()=>{
+    $('hud').innerHTML=want.map(x=>`<div class="${count(x.id)>=x.qty?'full':''}"><span>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}</span><b>${count(x.id)}/${x.qty}</b></div>`).join('');
+    $('got').innerHTML=got.length?`<div class="box"><h3>Scanned (modify)</h3>${got.map(q=>`<button class="item" data-q="${esc(q)}"><span>${esc(q)} ${esc(full(prod(box(q).Product_ID)))}</span><b>Remove</b></button>`).join('')}</div>`:'';
+    $('got').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{got=got.filter(q=>q!==b.dataset.q);draw()})};
+  const speak=t=>{if(window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}};
+  const scan=()=>{const q=$('qr').value.trim().toUpperCase(),b=box(q),no=t=>{say(t,true);speak(t)};
+    if(!b)return no('Box not in stock');if(got.includes(q))return say('Already scanned.',true);
+    const x=want.find(y=>y.id===b.Product_ID);if(!x)return no('Not in this order');if(count(x.id)>=x.qty)return no('Quantity already complete');
+    got.push(q);$('qr').value='';draw();const p=prod(x.id),t=`${p.Brand} ${p.Product_Name}, ${count(x.id)} of ${x.qty}`;say(t);speak(t)};
+  wireScanner(scan,true);$('find').textContent='Add box';draw();
+  $('as').onclick=()=>{const short=want.some(x=>count(x.id)<x.qty);
+    if(!got.length||!$('drv').value)return say('Scan boxes and choose a driver.',true);
+    if(confirm(short?'Some boxes are missing. Dispatch a partial order?':'Dispatch this order?')){stopCam();save('assignOrder',{id:o.Order_ID,driver:$('drv').value,qrs:got},'Order dispatched.',()=>show('Orders'))}};
+}
+function stopTrip(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;trip=''}
+function deliveries(add){
+  add(`<p>Keep this screen open during the trip. Your location is shared until you mark the order delivered.</p>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}<a href="${maps(o)}" target="_blank">Navigate</a><div class="row"><button data-start="${i}">${trip===o.Order_ID?'Sharing location':'Start trip'}</button><button class="alt" data-done="${i}">Delivered</button></div></div>`).join('')||'<p>No deliveries assigned.</p>'}`);
+  $('main').querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{stopTrip();trip=db.orders[b.dataset.start].Order_ID;lastSent=0;
+    if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+    watch=navigator.geolocation.watchPosition(p=>{if(!token)return stopTrip();if(Date.now()-lastSent<20000)return;lastSent=Date.now();quiet('ping',{id:trip,lat:p.coords.latitude,lng:p.coords.longitude}).catch(()=>{})},()=>say('Allow location access to share your trip.',true),{enableHighAccuracy:true});
+    b.textContent='Sharing location'});
+  $('main').querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{const id=db.orders[b.dataset.done].Order_ID;if(confirm('Mark as delivered?')){if(trip===id)stopTrip();save('delivered',{id},'Delivery completed.')}});
+}
+function users(add){
+  add(`<div class="box">${field('un','Name')}${field('ue','Email','email')}${field('up','Password (leave blank to keep)')}<label>Role<select id="ur">${options([['client','Client'],['driver','Driver'],['admin','Admin'],['disabled','Disabled']],'Choose role')}</select></label><button id="us">Save user</button></div>${db.users.map((u,i)=>`<div class="box"><p><b>${esc(u.Name||u.Email)}</b><br>${esc(u.Email)}, ${esc(u.Role)}</p><button class="alt" data-u="${i}">Edit</button></div>`).join('')}`);
+  $('main').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const u=db.users[b.dataset.u];$('un').value=u.Name;$('ue').value=u.Email;$('ur').value=u.Role;scrollTo(0,0)});
+  $('us').onclick=()=>save('saveUser',{name:$('un').value,email:$('ue').value,password:$('up').value,role:$('ur').value},'User saved.');
 }
 function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show boxes" for a single label.')}
 function labels(qrs){
