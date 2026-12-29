@@ -135,7 +135,7 @@ main{max-width:none;margin:0;padding:0}
 const API_URL='https://script.google.com/macros/s/AKfycbz_UxLCby_6YheXA2V6QrhzixUi7hOUxjNSDbiVp_Cto3NOjk-HIYu56qCFuo_zmV3c/exec';
 let stream;
 function stopCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;const v=document.getElementById('vid');if(v)v.hidden=true}
-async function live(find){
+async function live(find,keep){
   if(stream)return stopCam();
   const v=$('vid');
   try{
@@ -143,12 +143,17 @@ async function live(find){
     if(!v.isConnected||stream){s.getTracks().forEach(t=>t.stop());return}
     stream=s;v.srcObject=s;v.hidden=false;await v.play();
     const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+    let last='',seen=0;
     const tick=()=>{
       if(stream!==s)return;
       if(!v.isConnected)return stopCam();
       if(v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight;g.drawImage(v,0,0);
         const code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);
-        if(code&&code.data&&!busy){stopCam();$('qr').value=code.data;return find()}}
+        if(code&&code.data&&!busy){
+          if(!keep){stopCam();$('qr').value=code.data;return find()}
+          const now=Date.now();
+          if(code.data!==last||now-seen>2500){$('qr').value=code.data;find()}
+          last=code.data;seen=now}}
       requestAnimationFrame(tick)};
     tick();
   }catch(e){stopCam();say('Camera not available. Allow camera access, or take a photo instead.',true)}
@@ -156,6 +161,7 @@ async function live(find){
 const PAGES=['Dashboard','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products'];
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
 const expanded=new Set();
+let basket=[];
 const LOW_STOCK=3;
 let preset=null;
 const $=id=>document.getElementById(id);
@@ -224,10 +230,21 @@ function show(p){
   }
   if(p==='Dispatch'){
     add(`<div class="box">${scanner}</div><div id="found"></div>`);
-    const find=()=>{$('found').innerHTML='';api('lookup',{qr:$('qr').value},s=>{
-      $('found').innerHTML=`<div class="box"><h2>${esc(full(s))}</h2><p>${esc(s.Brand)}<br>QR: ${esc(s.QR_No)}<br>Batch: ${esc(s.Batch_No)}<br>Expiry: ${esc(s.Expiry_Date)}<br>Status: ${esc(s.Status)}</p><button id="ok">Confirm: remove this 1 box</button></div>`;
-      $('ok').onclick=()=>save('dispatch',{qr:s.QR_No},'Dispatched.')})};
-    wireScanner(find);
+    $('find').textContent='Add to cart';
+    const boxOf=q=>db.stock.find(x=>x.QR_No===q);
+    const draw=()=>{
+      basket=basket.filter(boxOf);
+      const groups=basket.map(boxOf).reduce((o,b)=>{(o[b.Product_ID]=o[b.Product_ID]||[]).push(b);return o},{});
+      $('found').innerHTML=`<div class="box"><h3>Cart: ${basket.length} box(es)</h3>${Object.entries(groups).map(([id,list])=>`<p><b>${esc(full(prod(id)))}</b> (${esc(prod(id).Brand)}) × ${list.length}</p>${list.map(b=>`<button class="item" data-q="${esc(b.QR_No)}"><span>${esc(b.QR_No)}, batch ${esc(b.Batch_No)}</span><b>Remove</b></button>`).join('')}`).join('')||'<p>Scan a box to start.</p>'}${basket.length?`<button id="ok">Dispatch ${basket.length} box(es)</button>`:''}</div>`;
+      $('found').querySelectorAll('[data-q]').forEach(el=>el.onclick=()=>{basket=basket.filter(q=>q!==el.dataset.q);draw()});
+      if(basket.length)$('ok').onclick=()=>{if(confirm(`Dispatch ${basket.length} box(es)?`)){stopCam();const n=basket.length;save('dispatchMany',{qrs:basket},`${n} box(es) dispatched.`,()=>{basket=[];show(page)})}};
+    };
+    const addBox=()=>{
+      const q=$('qr').value.trim().toUpperCase();if(!q)return;
+      if(!boxOf(q))return say(`${q} is not in stock (already removed or wrong QR).`,true);
+      if(basket.includes(q))return say(`${q} is already in the cart.`,true);
+      basket.push(q);$('qr').value='';if(navigator.vibrate)navigator.vibrate(120);draw();say(`Added. ${basket.length} box(es) in cart.`)};
+    wireScanner(addBox,true);draw();
   }
   if(p==='In Stock'){
     add(`<div class="row">${field('s','Search name, ID, batch or QR','search')}<label>Brand<select id="fb">${options(brands().map(b=>[b,b]),'All brands')}</select></label><label>Status<select id="fs">${options([['Sealed','Sealed'],['Opened','Opened']],'All')}</select></label><label>Expiry<select id="fe">${options([[90,'Within 90 days'],[60,'Within 60 days'],[30,'Within 30 days'],[-1,'Expired']],'All')}</select></label></div><p>Yellow: expires within 60 days. Red: expired or expires today.</p><div id="list"></div>`);
@@ -257,9 +274,9 @@ function show(p){
   }
 }
 const scanner=`<div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden><label>Or type the QR number<input id="qr"></label><button class="alt" id="find">Find</button>`;
-function wireScanner(find){
+function wireScanner(find,keep){
   $('find').onclick=find;
-  $('scan').onclick=()=>live(find);$('photo').onclick=()=>{stopCam();$('cam').click()};
+  $('scan').onclick=()=>live(find,keep);$('photo').onclick=()=>{stopCam();$('cam').click()};
   $('cam').onchange=()=>{const f=$('cam').files[0];if(!f)return;const img=new Image();
     img.onload=()=>{let code;for(const max of [1200,800,1800]){const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(code)break}
       URL.revokeObjectURL(img.src);$('cam').value='';if(!code)return say('No QR found. Move closer, hold steady and try again.',true);$('qr').value=code.data;find()};
