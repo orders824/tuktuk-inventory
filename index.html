@@ -227,6 +227,34 @@ button.tile{padding:12px;font-size:13px}
 }
 @media(max-width:330px){#grid{grid-template-columns:1fr}}
 }
+
+/* Quiet live updates and entry panels */
+@media screen {
+*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+button:active,#grid .card:hover{transform:none!important}
+button:hover{box-shadow:none!important}
+.page-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.page-tools>button,.page-tools>.row{flex:0 0 auto;margin:0}
+.page-tools label{flex:1;min-width:180px;margin:0}
+.page-tools input{margin-bottom:0}
+.stock-total{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:14px 16px;background:#e9f0e9;border:1px solid #d6e3d8;border-radius:12px;margin-bottom:14px}
+.stock-total b{font-size:24px;color:var(--g)}
+.stock-total span{font-size:14px;color:#425749}
+.entry-layer{position:fixed;inset:0;padding:0;background:#172b2280;z-index:20;display:flex;justify-content:flex-end;align-items:stretch}
+.entry-panel{width:min(100%,540px);background:#fff;padding:22px;overflow:auto;overscroll-behavior:contain;box-shadow:-8px 0 28px #152e2233}
+.entry-head{display:flex;gap:12px;align-items:center;justify-content:space-between;position:sticky;top:-22px;background:#fff;padding:14px 0;border-bottom:1px solid #e1e8e1;margin-bottom:15px;z-index:1}
+.entry-head h3{margin:0;font-size:20px}.entry-head button{flex:none;width:auto;margin:0}
+.entry-panel label{margin-bottom:10px}
+.entry-panel .row button{margin:4px 0}.entry-panel #cart{margin:12px 0}
+#msg{z-index:40}
+@media(max-width:600px){
+.entry-layer{align-items:flex-end}
+.entry-panel{width:100%;max-height:92dvh;padding:16px 16px calc(18px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0}
+.entry-head{top:-16px}
+.page-tools>button,.page-tools>.row{width:100%}
+}
+}
+@media print{.entry-layer,.page-tools{display:none!important}}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -275,6 +303,35 @@ async function live(find,keep){
   }catch(e){stopCam();say('Camera not available. Allow camera access, or take a photo instead.',true)}
 }
 let token='',db,page='Dashboard',busy=false,cart=[],timer;
+let refreshHook=null,refreshTimer=null,refreshPending=false,writeEpoch=0;
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const isMobile=()=>!!(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'')||(navigator.maxTouchPoints>1&&window.matchMedia?.('(pointer:coarse)').matches));
+function onRefresh(select,draw){
+  let previous=JSON.stringify(select(db));
+  refreshHook=()=>{
+    const next=JSON.stringify(select(db));
+    if(next!==previous && draw()!==false)previous=next;
+  };
+}
+async function refreshPage(){
+  if(!token||!db||busy||refreshPending||document.hidden)return;
+  const session=token,epoch=writeEpoch;
+  refreshPending=true;
+  try{
+    const r=await quiet('load',{});
+    if(session!==token||epoch!==writeEpoch||busy)return;
+    if(r.error){if(r.error.includes('SESSION')){signedOut();say('Session expired. Please sign in.',true)}return}
+    if(!r.ok||!MENUS[r.ok.role])return;
+    const roleChanged=db.role!==r.ok.role;
+    db=r.ok;
+    if(roleChanged){stopTrip();cart=[];basket=[];order={};menu();show(page);return}
+    if(refreshHook)refreshHook();
+  }catch(e){/* Background refresh will retry on the next interval. */}
+  finally{refreshPending=false}
+}
+function startRefresh(){clearInterval(refreshTimer);refreshTimer=setInterval(refreshPage,5000)}
+function stopRefresh(){clearInterval(refreshTimer);refreshTimer=null;refreshHook=null;writeEpoch++}
+
 const expanded=new Set();
 let basket=[];
 const LOW_STOCK=3;
@@ -284,7 +341,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{token=sessionStorage.getItem('t')||''}catch(e){}
 function say(t,err,stay){clearTimeout(timer);const m=$('msg');m.textContent=t;m.className=err?'err':stay?'busy':'';m.hidden=!t;if(!stay)timer=setTimeout(()=>m.hidden=true,5000)}
 function server(fn,args,done){
-  if(busy)return;busy=true;say('Loading…',false,true);
+  if(busy)return;writeEpoch++;busy=true;say('Loading…',false,true);
   const pending=[...document.querySelectorAll('button:not(:disabled)')];pending.forEach(b=>b.disabled=true);
   const end=()=>{busy=false;pending.forEach(b=>b.disabled=false)};
   const fail=e=>{end();const t=e.message.replace(/^Error: /,'');if(t.includes('SESSION'))signedOut();say(t.replace('SESSION: ',''),true)};
@@ -298,14 +355,14 @@ function save(a,d,text,then){
     if(a==='stockIn')cart=[];
     if(a==='placeOrder')order={};
     if(a==='dispatchMany')basket=[];
-    stopCam();
+    stopCam();refreshHook=null;
     $('main').innerHTML='<div class="box"><h2>Saved</h2><p>Your changes were saved. If this message remains, refresh to load the latest records.</p><button id="reload">Refresh</button></div>';
     $('reload').onclick=()=>load();
     load(()=>{then?then(r):show(page);say(text)});
   });
 }
-function signedOut(){stopTrip();clearInterval(poll);stopCam();order={};basket=[];cart=[];expanded.clear();preset=null;db=null;page='Dashboard';$('nav').innerHTML='';token='';try{sessionStorage.removeItem('t')}catch(e){}$('login').hidden=false;$('nav').hidden=$('out').hidden=true;$('main').innerHTML=''}
-function start(){load(()=>{$('login').hidden=true;$('nav').hidden=$('out').hidden=false;show(page)})}
+function signedOut(){stopRefresh();stopTrip();clearInterval(poll);stopCam();order={};basket=[];cart=[];expanded.clear();preset=null;db=null;page='Dashboard';$('nav').innerHTML='';token='';try{sessionStorage.removeItem('t')}catch(e){}$('login').hidden=false;$('nav').hidden=$('out').hidden=true;$('main').innerHTML=''}
+function start(){load(()=>{$('login').hidden=true;$('nav').hidden=$('out').hidden=false;show(page);startRefresh()})}
 $('go').onclick=()=>server('login',[$('em').value,$('pw').value],t=>{token=t;$('pw').value='';try{sessionStorage.setItem('t',t)}catch(e){}start()});
 $('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
 $('out').onclick=()=>api('logout',{},signedOut);
@@ -324,39 +381,77 @@ function wirePicker(){
   $('br').onchange=fill;fill();
   $('pr').onchange=()=>{const p=prod($('pr').value);$('auto').textContent=p.Product_ID?`ID: ${p.Product_ID}. Pieces per box: ${p.Pieces_Per_Box}. Unit: ${p.Unit}.`:''};
 }
+function entryPanel(title,body){return `<div id="entryLayer" class="entry-layer" hidden><section class="entry-panel" role="dialog" aria-modal="true" aria-labelledby="entryTitle"><div class="entry-head"><h3 id="entryTitle">${esc(title)}</h3><button id="entryClose" class="alt" aria-label="Close form">Close</button></div>${body}</section></div>`}
+function openEntry(title){$('entryTitle').textContent=title;$('entryLayer').hidden=false;$('entryClose').focus()}
+function wireEntry(){
+ const layer=$('entryLayer');
+ const close=()=>{layer.hidden=true;($('addStock')||$('addProduct'))?.focus()};
+ $('entryClose').onclick=close;
+ layer.onclick=e=>{if(e.target===layer)close()};
+ layer.onkeydown=e=>{if(e.key==='Escape')close()};
+}
 const eligible=s=>s.Eligible===true;
 const days=d=>{const n=s=>{const[a,b,c]=s.split('-');return Date.UTC(c,b-1,a)};return (n(d)-n(db.today))/864e5};
 
-function show(p){
-  page=p;window.scrollTo(0,0);
+function show(p,autoScan=false){
+  refreshHook=null;page=p;window.scrollTo(0,0);
   [...$('nav').children].forEach(b=>{b.className=b.dataset.page===p?'on':'';b.setAttribute('aria-current',b.className?'page':'false');if(b.className)b.scrollIntoView({block:'nearest',inline:'nearest'})});
   clearInterval(poll);stopCam();
   const m=$('main');m.innerHTML=`<h2 class="noprint">${esc(caption(p))}</h2>`;
   const add=h=>m.insertAdjacentHTML('beforeend',h);
-  if(p==='Dashboard'&&db)dashboard(add);
+  if(p==='Dashboard'&&db){
+    add('<div id="dash"></div>');
+    const draw=()=>{$('dash').innerHTML='';dashboard(h=>$('dash').insertAdjacentHTML('beforeend',h))};
+    draw();onRefresh(d=>[d.today,d.products,d.stock,d.samples,d.reserved,d.addedToday,d.outToday,d.orders.map(o=>o.Status)],draw);
+  }
   if(p==='Orders'||p==='My Orders')ordersPage(add);
   if(p==='Shop')shop(add);
   if(p==='Deliveries')deliveries(add);
   if(p==='Users')users(add);
   if(p==='Brands & Products'){
     let id='';
-    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<label>Main image (required)<input id="i1" type="file" accept="image/*"></label><label>Image 2 (optional)<input id="i2" type="file" accept="image/*"></label><label>Image 3 (optional)<input id="i3" type="file" accept="image/*"></label><div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
-    const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['','Product_ID','Product name','Brand'],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).map(x=>`<tr><td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td>${cells(info(x))}</tr>`))};
-    $('s').oninput=draw;draw();
-    $('list').onclick=e=>{id=e.target.dataset.id;if(!id)return;const x=prod(id);$('b').value=x.Brand;$('n').value=x.Product_Name;$('q').value=x.Pieces_Per_Box;$('u').value=x.Unit;scrollTo(0,0)};
-    $('cl').onclick=()=>show(p);
-    $('sv').onclick=async()=>{let image1,image2,image3;if(!$('i1').files[0]&&!prod(id).Image1)return say('Add the main image.',true);try{image1=await shrink($('i1').files[0]);image2=await shrink($('i2').files[0]);image3=await shrink($('i3').files[0])}catch(e){return say('Could not read that image. Try a JPG or PNG.',true)}save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value,image1,image2,image3},'Product saved.')};
+    add(`<div class="page-tools">${field('s','Search products','search')}<button id="addProduct">+ Add product</button></div><div id="list"></div>${entryPanel('Product details',`${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500 g)')}<label>Main image (required for new products)<input id="i1" type="file" accept="image/*"></label><label>Image 2 (optional)<input id="i2" type="file" accept="image/*"></label><label>Image 3 (optional)<input id="i3" type="file" accept="image/*"></label><div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div>`)}`);
+    const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['Product name','Brand','Pack size','Units / box','Available boxes','Product ID',''],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).sort((a,b)=>a.Product_Name.localeCompare(b.Product_Name)).map(x=>`<tr>${cells([x.Product_Name,x.Brand,x.Unit,x.Pieces_Per_Box,x.Available??0,x.Product_ID])}<td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td></tr>`))};
+    const fill=x=>{id=x.Product_ID||'';$('b').value=x.Brand||'';$('n').value=x.Product_Name||'';$('q').value=x.Pieces_Per_Box||'';$('u').value=x.Unit||'';['i1','i2','i3'].forEach(k=>$(k).value='')};
+    $('s').oninput=draw;draw();onRefresh(d=>d.products,draw);
+    $('addProduct').onclick=()=>{fill({});openEntry('Add product')};
+    $('list').onclick=e=>{const key=e.target.dataset.id;if(!key)return;fill(prod(key));openEntry('Edit product')};
+    $('cl').onclick=()=>fill(id?prod(id):{});
+    wireEntry();
+    $('sv').onclick=async()=>{
+      if(![$('b').value,$('n').value,$('q').value,$('u').value].every(v=>v.trim()))return say('Complete the product details.',true);
+      if(!$('i1').files[0]&&!prod(id).Image1)return say('Add the main image.',true);
+      let image1,image2,image3;const btn=$('sv');btn.disabled=true;
+      try{image1=await shrink($('i1').files[0]);image2=await shrink($('i2').files[0]);image3=await shrink($('i3').files[0])}catch(e){btn.disabled=false;return say('Could not read that image. Try a JPG or PNG.',true)}
+      btn.disabled=false;if(!btn.isConnected)return;
+      save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value,image1,image2,image3},'Product saved.')
+    };
   }
   if(p==='Stock Update'){
-    add(`<div class="box">${picker()}${field('bn','Batch No.')}<div class="row">${field('md','Production date','date')}${field('ex','Expiry date','date')}</div>${field('bx','No. of boxes','number')}<button class="alt" id="nx">Add next product</button></div><div id="cart"></div><div class="row"><button id="fin">Save and show labels</button><button class="alt" id="re">Reprint labels</button></div>`);
-    wirePicker();
+    add(`<div class="page-tools">${field('receiveSearch','Search available stock','search')}<div class="row"><button id="addStock">+ Add product</button><button class="alt" id="re">Reprint labels</button></div></div><div id="receiveTotal" class="stock-total"></div><div id="receiveList"></div>${entryPanel('Receive stock',`${picker()}${field('bn','Batch No.')}<div class="row">${field('md','Production date','date')}${field('ex','Expiry date','date')}</div>${field('bx','No. of boxes','number')}<button class="alt" id="nx">Add another product</button><div id="cart"></div><button id="fin">Save and print labels</button>`)}`);
+    const summary=()=>{
+      const available=db.products.filter(p=>Number(p.Available)>0);
+      const q=$('receiveSearch').value.toLowerCase();
+      $('receiveTotal').innerHTML=`<b>${available.reduce((n,p)=>n+Number(p.Available),0)}</b><span>Available boxes across ${available.length} products</span>`;
+      $('receiveList').innerHTML=table(['Product name','Brand','Pack size','Units / box','Available boxes','Available units'],available.filter(x=>info(x).join(' ').toLowerCase().includes(q)).sort((a,b)=>a.Product_Name.localeCompare(b.Product_Name)).map(x=>`<tr>${cells([x.Product_Name,x.Brand,x.Unit,x.Pieces_Per_Box,x.Available,Number(x.Available)*Number(x.Pieces_Per_Box)])}</tr>`));
+    };
+    $('receiveSearch').oninput=summary;summary();
+    const updatePicker=()=>{
+      const br=$('br').value,id=$('pr').value;
+      $('br').innerHTML=options(brands().map(b=>[b,b]),'Choose brand');
+      $('br').value=br;$('br').onchange();$('pr').value=id;$('pr').onchange();
+    };
+    onRefresh(d=>d.products,()=>{summary();if(!$('entryLayer').hidden)return;updatePicker()});
+    wirePicker();wireEntry();
+    $('addStock').onclick=()=>{updatePicker();openEntry('Receive stock')};
     const read=()=>({id:$('pr').value,batch:$('bn').value.trim(),made:$('md').value,expiry:$('ex').value,boxes:$('bx').value});
     const check=x=>{const e=!x.id?'Choose a product.':!x.batch||!x.made||!x.expiry?'Fill in batch and both dates.':x.expiry<=x.made?'Expiry date must be after production date.':!(+x.boxes>=1&&Number.isInteger(+x.boxes))?'Enter the number of boxes.':'';if(e)say(e,true);return !e};
-    const draw=()=>{$('cart').innerHTML=cart.length?table(['Product','Batch','Boxes',''],cart.map((x,i)=>`<tr>${cells([full(prod(x.id)),x.batch,x.boxes])}<td><button class="alt" data-i="${i}">Remove</button></td></tr>`)):''};
+    const draw=()=>{$('cart').innerHTML=cart.length?table(['Product','Batch','Boxes',''],cart.map((x,i)=>`<tr>${cells([full(prod(x.id)),x.batch,x.boxes])}<td><button class="alt" data-i="${i}">Remove</button></td></tr>`)):'';
+    $('addStock').textContent=cart.length?`+ Add product (${cart.length} pending)`:'+ Add product'};
     draw();
-    $('cart').onclick=e=>{if(e.target.dataset.i){cart.splice(e.target.dataset.i,1);draw()}};
+    $('cart').onclick=e=>{if(e.target.dataset.i!==undefined){cart.splice(e.target.dataset.i,1);draw()}};
     $('nx').onclick=()=>{const x=read();if(!check(x))return;cart.push(x);['pr','bn','md','ex','bx'].forEach(i=>$(i).value='');$('auto').textContent='';draw();say('Added. Enter the next product.')};
-    $('fin').onclick=()=>{const x=read(),filled=x.id||x.batch||x.boxes;if(filled&&!check(x))return;const items=filled?cart.concat(x):cart;if(!items.length)return say('Add a product first.',true);save('stockIn',{items},'Stock saved.',qrs=>{cart=[];labels(qrs)})};
+    $('fin').onclick=()=>{const x=read(),filled=x.id||x.batch||x.made||x.expiry||x.boxes;if(filled&&!check(x))return;const items=filled?cart.concat(x):cart;if(!items.length)return say('Add a product first.',true);save('stockIn',{items},'Stock saved.',qrs=>{cart=[];labels(qrs)})};
     $('re').onclick=()=>reprint();
   }
   if(p==='Dispatch'){
@@ -364,7 +459,7 @@ function show(p){
     $('find').textContent='Add to cart';
     const boxOf=q=>db.stock.find(x=>x.QR_No===q);
     const draw=()=>{
-      basket=basket.filter(boxOf);
+      basket=basket.filter(q=>boxOf(q)&&eligible(boxOf(q)));
       const groups=basket.map(boxOf).reduce((o,b)=>{(o[b.Product_ID]=o[b.Product_ID]||[]).push(b);return o},{});
       $('found').innerHTML=`<div class="box"><h3>Cart: ${basket.length} box(es)</h3>${Object.entries(groups).map(([id,list])=>`<p><b>${esc(full(prod(id)))}</b> (${esc(prod(id).Brand)}) × ${list.length}</p>${list.map(b=>`<button class="item" data-q="${esc(b.QR_No)}"><span>${esc(b.QR_No)}, batch ${esc(b.Batch_No)}</span><b>Remove</b></button>`).join('')}`).join('')||'<p>Scan a box to start.</p>'}${basket.length?`<button id="ok">Dispatch ${basket.length} box(es)</button>`:''}</div>`;
       $('found').querySelectorAll('[data-q]').forEach(el=>el.onclick=()=>{basket=basket.filter(q=>q!==el.dataset.q);draw()});
@@ -376,7 +471,9 @@ function show(p){
       if(!boxOf(q))return say(`${q} is not in stock (already removed or wrong QR).`,true);
       if(basket.includes(q))return say(`${q} is already in the cart.`,true);
       basket.push(q);$('qr').value='';if(navigator.vibrate)navigator.vibrate(120);draw();say(`Added. ${basket.length} box(es) in cart.`)};
-    wireScanner(addBox,true);draw();
+    wireScanner(addBox,true,true);draw();
+    onRefresh(d=>[d.stock,d.products],draw);
+    if(autoScan&&isMobile())live(addBox,true);
   }
   if(p==='In Stock'){
     add(`<div class="row">${field('s','Search name, ID, batch or QR','search')}<label>Brand<select id="fb">${options(brands().map(b=>[b,b]),'All brands')}</select></label><label>Status<select id="fs">${options([['Sealed','Sealed'],['Hold','On hold']],'All')}</select></label><label>Expiry<select id="fe">${options([[90,'Within 90 days'],[60,'Within 60 days'],[30,'Within 30 days'],[-1,'Expired']],'All')}</select></label></div><p>On hold includes expired boxes, boxes expiring today and records that need review.</p><div id="list"></div>`);
@@ -394,23 +491,26 @@ function show(p){
         if(d.open&&confirm('Open this box? All its pieces move to Sample Products.'))save('openSample',{qr:d.open},'Box opened. Pieces added to samples.');
         if(d.print)labels([d.print])}};
     if(preset){if(preset.hold)$('fs').value='Hold';$('s').value=preset.s||'';$('fe').value=preset.fe||'';preset=null}
-    ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();
+    ['s','fb','fs','fe'].forEach(i=>$(i).oninput=draw);draw();onRefresh(d=>[d.stock,d.products,d.today],draw);
   }
   if(p==='Sample Products'){
     add(`<button id="new">Open a box for samples</button><div id="panel"></div><div id="list"></div>`);
-    const list=db.products.filter(x=>x.Product_ID in db.samples);
+    const draw=()=>{const list=db.products.filter(x=>x.Product_ID in db.samples);
     $('list').innerHTML=table(['Product_ID','Product name','Brand','No. of samples',''],list.map(x=>{const n=db.samples[x.Product_ID],id=esc(x.Product_ID);
       return `<tr class="${n>0?'':'expired'}">${cells([...info(x),n>0?n:'Gone'])}<td>${n>0?`<button data-rm="${id}">Issue samples</button>`:`<button data-scan="${id}">Scan a box</button>`}</td></tr>`}));
-    add(`<details class="box"><summary>Opened boxes · balances by batch</summary>${table(['Product','QR','Batch','Expiry','Units'],db.openLots.map(r=>`<tr>${cells([full(prod(r.Product_ID)),r.QR_No,r.Batch_No,r.Expiry_Date,r.Sample_Remaining||'Check balance'])}</tr>`))}</details>`);
-    add(`<details class="box"><summary>Sample history · latest 100 movements</summary>${table(['Time','Product','QR','Batch','Expiry','Units','Balance','Recipient','Operator'],db.sampleHistory.map(r=>`<tr>${cells([r.Time,full(prod(r.Product)),r.QR,r.Batch,r.Expiry,r.Change,r.Remaining,r.Recipient,r.Operator])}</tr>`))}</details>`);
+    const opened=`<details class="box"><summary>Opened boxes · balances by batch</summary>${table(['Product','QR','Batch','Expiry','Units'],db.openLots.map(r=>`<tr>${cells([full(prod(r.Product_ID)),r.QR_No,r.Batch_No,r.Expiry_Date,r.Sample_Remaining||'Check balance'])}</tr>`))}</details>`;
+    const history=`<details class="box"><summary>Sample history · latest 100 movements</summary>${table(['Time','Product','QR','Batch','Expiry','Units','Balance','Recipient','Operator'],db.sampleHistory.map(r=>`<tr>${cells([r.Time,full(prod(r.Product)),r.QR,r.Batch,r.Expiry,r.Change,r.Remaining,r.Recipient,r.Operator])}</tr>`))}</details>`;
+    const open=[...$('sampleDetails').querySelectorAll('details')].map(e=>e.open);$('sampleDetails').innerHTML=opened+history;$('sampleDetails').querySelectorAll('details').forEach((e,i)=>e.open=!!open[i]);};
+    add('<div id="sampleDetails"></div>');draw();onRefresh(d=>[d.products,d.samples,d.openLots,d.sampleHistory],draw);
     $('new').onclick=()=>openBox('',0);
     $('list').onclick=e=>{const d=e.target.dataset;if(d.scan)openBox(d.scan,0);if(d.rm)removeForm(d.rm)};
   }
 }
 const scanner=`<div class="row"><button id="scan">Scan with camera</button><button class="alt" id="photo">Take photo instead</button></div><video id="vid" playsinline muted hidden style="width:100%;max-height:60vh;margin-top:8px"></video><input id="cam" type="file" accept="image/*" capture="environment" hidden><label>Or type the QR number<input id="qr"></label><button class="alt" id="find">Find</button>`;
-function wireScanner(find,keep){
+function wireScanner(find,keep,mobileOnly=false){
+  if(mobileOnly&&!isMobile()){$('scan').hidden=true;$('photo').hidden=true;}
   $('find').onclick=find;
-  $('scan').onclick=()=>live(find,keep);$('photo').onclick=()=>{stopCam();$('cam').click()};
+  $('scan').onclick=()=>{if(!mobileOnly||isMobile())live(find,keep)};$('photo').onclick=()=>{if(!mobileOnly||isMobile()){stopCam();$('cam').click()}};
   $('cam').onchange=()=>{if(!window.jsQR)return say('Scanner unavailable. Enter the QR manually.',true);const f=$('cam').files[0];if(!f)return;const img=new Image();
     img.onload=()=>{let code;for(const max of [1200,800,1800]){const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);if(code)break}
       URL.revokeObjectURL(img.src);$('cam').value='';if(!code)return say('No QR found. Move closer, hold steady and try again.',true);$('qr').value=code.data;find()};
@@ -422,7 +522,8 @@ function removeForm(id){
   scrollTo(0,0);
   $('rm').onclick=()=>{const qty=Number($('n').value),recipient=$('recipient').value.trim();if(!recipient)return say('Enter a customer or purpose.',true);
     if(!Number.isInteger(qty)||qty<1)return say('Enter the number of samples.',true);
-    if(qty>have){say(`Only ${have} samples left. Scan a box of this product.`,true);return openBox(id,qty,recipient)}
+    const latest=db.samples[id]||0;
+    if(qty>latest){say(`Only ${latest} samples left. Scan a box of this product.`,true);return openBox(id,qty,recipient)}
     save('sample',{id,qty,recipient},'Samples issued.',()=>{show(page);if(!db.samples[id]){say('No units left. Open a new box when needed.')}})};
 }
 function openBox(id,qty,recipient=''){
@@ -457,7 +558,7 @@ function dashboard(add){
   ${section(`Low available stock (${LOW_STOCK} boxes or fewer)`,low.map(x=>item(title(x.p),x.n+' box(es)',`data-go="${x.n?'In Stock':'Stock Update'}" data-s="${x.n?esc(x.p.Product_ID):''}"`)))}
   ${section('Samples finished',gone.map(p=>item(title(p),'Open a box','data-go="Sample Products"')))}
   ${section('Stock by brand',byBrand.map(([b,n])=>`<div class="bar"><span>${esc(b)}</span><b>${n}</b><i style="width:${n/max*100}%"></i></div>`))}`);
-  $('main').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const d=el.dataset;if(el.id==='refresh')return load();page=d.go;preset=d.go==='In Stock'?{s:d.s,fe:d.fe,hold:d.hold}:null;show(page);scrollTo(0,0);if(d.click)$(d.click).click()});
+  $('main').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const d=el.dataset;if(el.id==='refresh')return load();page=d.go;preset=d.go==='In Stock'?{s:d.s,fe:d.fe,hold:d.hold}:null;show(page,d.go==='Dispatch');scrollTo(0,0);if(d.click&&d.go!=='Dispatch')$(d.click).click()});
 }
 const MENUS={admin:['Dashboard','Orders','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products','Users'],client:['Shop','My Orders'],driver:['Deliveries']};
 let poll,watch,trip='',lastSent=0,order={};
@@ -465,7 +566,7 @@ const caption=p=>({'Stock Update':'Receive stock','In Stock':'Inventory','Sample
 function menu(){
   const list=MENUS[db.role];if(!list.includes(page))page=list[0];
   $('nav').innerHTML='';
-  list.forEach(p=>{const b=document.createElement('button');b.dataset.page=p;b.textContent=caption(p);b.dataset.i={Dashboard:'📊',Orders:'🧾','My Orders':'🧾','Stock Update':'📥',Dispatch:'🚚','In Stock':'📦','Sample Products':'🧪','Brands & Products':'🏷️',Users:'👥',Shop:'🛒',Deliveries:'🛵'}[p];b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries','Shop'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
+  list.forEach(p=>{const b=document.createElement('button');b.dataset.page=p;b.textContent=caption(p);b.dataset.i={Dashboard:'📊',Orders:'🧾','My Orders':'🧾','Stock Update':'📥',Dispatch:'🚚','In Stock':'📦','Sample Products':'🧪','Brands & Products':'🏷️',Users:'👥',Shop:'🛒',Deliveries:'🛵'}[p];b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries','Shop'].includes(p)?load():show(p,p==='Dispatch')}};$('nav').appendChild(b)});
 }
 const quiet=(a,d)=>fetch(API_URL,{method:'POST',body:JSON.stringify({fn:'api',args:[token,a,d,Date.now()+'-'+Math.random()]})}).then(r=>r.json());
 const shrink=file=>new Promise((ok,no)=>{if(!file)return ok('');const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8))};i.onerror=no;i.src=URL.createObjectURL(file)});
@@ -480,8 +581,9 @@ function shop(add){
   add(`<input id="q" type="search" aria-label="Search products" placeholder="Search by brand, product or pack size"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="chips">${['',...brands()].map(b=>`<button class="chip${b?'':' on'}" data-b="${esc(b)}">${esc(b||'All')}</button>`).join('')}</div><select id="so" aria-label="Sort products"><option value="name">Sort: Name</option><option value="brand">Sort: Brand</option><option value="stock">Sort: Most in stock</option></select><div id="grid"></div>
   <div id="sheet" role="dialog" aria-modal="true" aria-label="Review order" hidden><div class="box"><button class="alt" id="close">✕ Close</button><h3>Review your order</h3><div id="lines"></div><h3>Delivery details</h3><label>Delivery address<input id="ad" maxlength="300" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div></div><button id="bar" aria-label="Review order">🛍️<b id="count"></b></button>`);
   let at={};
-  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').animate([{transform:'scale(1.25)'},{transform:'scale(1)'}],300);$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
+  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
   const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
+    for(const id of Object.keys(order))order[id]=Math.max(0,Math.min(Number(order[id])||0,Number(prod(id).Available)||0));
     $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).sort((a,b)=>$('so').value==='stock'?b.Available-a.Available:$('so').value==='brand'?a.Brand.localeCompare(b.Brand):a.Product_Name.localeCompare(b.Product_Name)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
       order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
       return `<div class="card">${p.Image1?`<img class="main" loading="lazy" src="${esc(p.Image1)}" alt="${esc(p.Product_Name)}">`:'<div class="main"></div>'}<div class="thumbs">${[p.Image2,p.Image3].filter(Boolean).map(u=>`<img class="thumb" src="${esc(u)}" alt="">`).join('')}</div><small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+(max===1?' box available':' boxes available'):'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" aria-label="Boxes of ${esc(p.Product_Name)}" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
@@ -497,6 +599,13 @@ function shop(add){
   $('close').onclick=()=>{$('sheet').hidden=true;$('bar').focus()};$('sheet').onkeydown=e=>{if(e.key==='Escape')$('close').click()};
   $('lines').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));else if(d.del)set(d.del,0);else return;lines()};
   $('loc').onclick=()=>!navigator.geolocation?say('Location unavailable. Enter the address manually.',true):navigator.geolocation.getCurrentPosition(p=>{at={lat:p.coords.latitude,lng:p.coords.longitude};say('Location added.')},()=>say('Could not get your location.',true),{enableHighAccuracy:true});
+  onRefresh(d=>d.products,()=>{
+    if($('grid').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return false;
+    const current=$('bf').value;
+    $('bf').innerHTML=options(brands().map(b=>[b,b]),'All brands');$('bf').value=current;
+    $('chips').innerHTML=['',...brands()].map(b=>`<button class="chip${b===$('bf').value?' on':''}" data-b="${esc(b)}">${esc(b||'All')}</button>`).join('');
+    draw();if(!$('sheet').hidden)lines();
+  });
   $('place').onclick=()=>{
     if(!$('ad').value.trim()||!$('ph').value.trim())return say('Enter a delivery address and contact number.',true);
     if(Number($('count').textContent)>100)return say('Split orders over 100 boxes into smaller orders.',true);
@@ -506,7 +615,7 @@ let tripView,wake;
 function tripMap(o){
   const el=$('dmap');if(!el)return;el.hidden=false;
   if(!window.L)return say('Map unavailable. Use the navigation link.',true);
-  const map=L.map(el).setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  const map=L.map(el,{zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false}).setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
   let me,dest,line;
   const view={el,move(p){if(!me)me=L.circleMarker(p,{color:'#ed5d2a',radius:10,fillOpacity:1}).addTo(map).bindTooltip('You',{permanent:true});else me.setLatLng(p);
     if(dest){if(line)line.setLatLngs([p,dest]);else{line=L.polyline([p,dest],{color:'#274e29',dashArray:'6 8'}).addTo(map);map.fitBounds([p,dest],{padding:[30,30]})}}else map.setView(p,15)}};
@@ -520,7 +629,7 @@ function track(o){
   $('panel').innerHTML=`<div class="box"><h3>${esc(o.Order_ID)}</h3><p id="seen"></p><div id="map" style="height:300px"></div><a href="${maps(o)}" target="_blank">Open destination in Google Maps</a></div>`;
   scrollTo(0,0);
   if(!window.L)return say('Map unavailable. Use the navigation link.',true);
-  const map=L.map('map').setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  const map=L.map('map',{zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false}).setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
   if(o.Lat)L.circleMarker([o.Lat,o.Lng],{color:'#274e29',radius:10}).addTo(map).bindTooltip('Client',{permanent:true});
   let van;
   const draw=x=>{$('seen').textContent=`${x.Status}. ${mins(x)} min. ${x.Location_At?'Last location: '+x.Location_At:'Waiting for the driver to start the trip.'}`;
@@ -528,27 +637,32 @@ function track(o){
     if(!van){van=L.circleMarker(at,{color:'#ed5d2a',radius:10,fillOpacity:1}).addTo(map).bindTooltip('Driver',{permanent:true});map.setView(at,14)}else van.setLatLng(at)};
   draw(o);clearInterval(poll);
   const target=$('map');if(o.Status==='Delivered')return;
-  poll=setInterval(()=>{if(!$('map'))return clearInterval(poll);quiet('tracking',{id:o.Order_ID}).then(r=>{if(r.error)throw Error(r.error);if($('map')===target){draw(r.ok);if(r.ok.Status==='Delivered')clearInterval(poll)}}).catch(()=>{if($('map')===target)$('seen').textContent='Update failed. Showing the last known position.'})},20000);
+  let trackingBusy=false;
+  poll=setInterval(()=>{if($('map')!==target)return clearInterval(poll);if(trackingBusy||document.hidden)return;trackingBusy=true;quiet('tracking',{id:o.Order_ID}).then(r=>{if(r.error)throw Error(r.error);if($('map')===target){draw(r.ok);if(r.ok.Status==='Delivered')clearInterval(poll)}}).catch(()=>{if($('map')===target)$('seen').textContent='Update failed. Showing the last known position.'}).finally(()=>trackingBusy=false)},5000);
 }
 function ordersPage(add){
   add('<div class="row"><label>Search orders<input id="ofind" type="search" placeholder="Order, client or product"></label><label>Status<select id="ostate"><option value="">All orders</option><option>New</option><option>Dispatched</option><option>Delivered</option><option>Cancelled</option></select></label></div><p id="matches" role="status"></p>');
-  add(`<div id="panel"></div>${db.orders.map((o,i)=>`<div data-status="${esc(o.Status)}" class="box">${orderText(o)}${db.role==='admin'&&o.Status==='New'?`<button data-pack="${i}">Pack order</button> <button class="alt" data-cancel="${i}">Cancel order</button>`:''}${['Delivered','Dispatched'].includes(o.Status)?`<button class="alt" data-track="${i}">${o.Status==='Delivered'?'View map':'Track live'}</button>`:''}${db.role==='client'?`<button data-again="${i}">Order again</button>`:''}</div>`).join('')||'<p>No orders yet.</p>'}`);
+  add('<div id="panel"></div><div id="orderList"></div>');
+  const draw=()=>{$('orderList').innerHTML=`${db.orders.map((o,i)=>`<div data-status="${esc(o.Status)}" class="box">${orderText(o)}${db.role==='admin'&&o.Status==='New'?`<button data-pack="${i}">Pack order</button> <button class="alt" data-cancel="${i}">Cancel order</button>`:''}${['Delivered','Dispatched'].includes(o.Status)?`<button class="alt" data-track="${i}">${o.Status==='Delivered'?'View map':'Track live'}</button>`:''}${db.role==='client'?`<button data-again="${i}">Order again</button>`:''}</div>`).join('')||'<p>No orders yet.</p>'}`;filter();};
   const filter=()=>{let n=0;document.querySelectorAll('[data-status]').forEach(el=>{
     el.hidden=!!(($('ostate').value&&el.dataset.status!==$('ostate').value)||!el.textContent.toLowerCase().includes($('ofind').value.trim().toLowerCase()));
     if(!el.hidden)n++;
   });$('matches').textContent=n+' matching orders · recent 100 and all active orders'};
-  $('ofind').oninput=$('ostate').onchange=filter;filter();
-  document.querySelectorAll('[data-cancel]').forEach(b=>b.onclick=()=>{const id=db.orders[b.dataset.cancel].Order_ID;if(confirm('Cancel '+id+' and release its reserved boxes?'))save('cancelOrder',{id},'Order cancelled.')});
-  $('main').querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>{order={};items(db.orders[b.dataset.again]).forEach(x=>order[x.id]=x.qty);page='Shop';load()});
-  $('main').querySelectorAll('[data-pack]').forEach(b=>b.onclick=()=>pack(db.orders[b.dataset.pack]));
-  $('main').querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>track(db.orders[b.dataset.track]));
+  $('ofind').oninput=$('ostate').onchange=filter;draw();onRefresh(d=>[d.products,d.orders.map(({Driver_Lat,Driver_Lng,Location_At,...o})=>o)],draw);
+  $('orderList').onclick=e=>{
+    const d=e.target.dataset;
+    if(d.cancel!==undefined){const id=db.orders[d.cancel].Order_ID;if(confirm('Cancel '+id+' and release its reserved boxes?'))save('cancelOrder',{id},'Order cancelled.')}
+    if(d.again!==undefined){order={};items(db.orders[d.again]).forEach(x=>order[x.id]=x.qty);page='Shop';load()}
+    if(d.pack!==undefined)pack(db.orders[d.pack]);
+    if(d.track!==undefined)track(db.orders[d.track]);
+  };
 }
 function pack(o){
-  stopCam();let got=[];
+  refreshHook=null;stopCam();let got=[];
   const want=items(o),drivers=db.users.filter(u=>u.Role==='driver');
   $('main').innerHTML=`<h2>Dispatch ${esc(o.Order_ID)}</h2><div id="hud"></div><div class="box">${scanner}</div><div id="got"></div><div class="box"><label>Driver<select id="drv">${options(drivers.map(u=>[u.Email,u.Name]),'Choose driver')}</select></label><button id="as">Assign driver and dispatch</button></div>`;
   scrollTo(0,0);
-  const box=q=>db.stock.find(x=>x.QR_No===q),count=id=>got.filter(q=>box(q).Product_ID===id).length;
+  const box=q=>db.stock.find(x=>x.QR_No===q),count=id=>got.filter(q=>box(q)?.Product_ID===id).length;
   const draw=()=>{
     $('hud').innerHTML=want.map(x=>`<div class="${count(x.id)>=x.qty?'full':''}"><span>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}</span><b>${count(x.id)}/${x.qty}</b></div>`).join('');
     $('got').innerHTML=got.length?`<div class="box"><h3>Scanned (modify)</h3>${got.map(q=>`<button class="item" data-q="${esc(q)}"><span>${esc(q)} ${esc(full(prod(box(q).Product_ID)))}</span><b>Remove</b></button>`).join('')}</div>`:'';
@@ -560,14 +674,23 @@ function pack(o){
     if(earlier&&!confirm('Batch '+earlier.Batch_No+' expires earlier on '+earlier.Expiry_Date+'. Use the scanned box instead?'))return;
     const x=want.find(y=>y.id===b.Product_ID);if(!x)return no('Not in this order');if(count(x.id)>=x.qty)return no('Quantity already complete');
     if(navigator.vibrate)navigator.vibrate(45);got.push(q);$('qr').value='';draw();const p=prod(x.id),t=`${p.Brand} ${p.Product_Name}, ${count(x.id)} of ${x.qty}`;say(t);speak(t)};
-  wireScanner(scan,true);$('find').textContent='Add box';draw();
+  wireScanner(scan,true,true);$('find').textContent='Add box';draw();if(isMobile())live(scan,true);
+  onRefresh(d=>[d.stock,d.products,d.users,d.orders.map(o=>[o.Order_ID,o.Status])],()=>{
+    if(!db.orders.some(x=>x.Order_ID===o.Order_ID&&x.Status==='New')){stopCam();show('Orders');say('This order is no longer waiting for dispatch.',true);return}
+    got=got.filter(q=>box(q)&&eligible(box(q)));draw();
+    const value=$('drv').value;$('drv').innerHTML=options(db.users.filter(u=>u.Role==='driver').map(u=>[u.Email,u.Name]),'Choose driver');$('drv').value=value;
+  });
   $('as').onclick=()=>{const short=want.some(x=>count(x.id)<x.qty);
     if(!got.length||!$('drv').value)return say('Scan boxes and choose a driver.',true);
     if(short)return say('Scan every remaining box before dispatch.',true);if(confirm('Dispatch this complete order?')){stopCam();save('assignOrder',{id:o.Order_ID,driver:$('drv').value,qrs:got},'Order dispatched.',()=>show('Orders'))}};
 }
 function stopTrip(){if(wake){wake.release().catch(()=>{});wake=null}tripView=null;if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;trip=''}
 function deliveries(add){
-  add(`<p>Keep this screen open during the trip. Your location is shared while the trip is active. Stop sharing at any time.</p>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}<div class="dm"></div><a href="${maps(o)}" target="_blank">Navigate (turn by turn)</a><div class="row"><button data-start="${i}">${trip===o.Order_ID?'Stop sharing':'Start trip'}</button><button class="alt" data-done="${i}">Delivered</button></div></div>`).join('')||'<p>No deliveries assigned.</p>'}`);
+  add('<p>Keep this screen open during the trip. Your location is shared while the trip is active. Stop sharing at any time.</p><div id="deliveryList"></div>');
+  const draw=()=>{
+  const activeMap=$('dmap');
+  if(trip&&!db.orders.some(o=>o.Order_ID===trip))stopTrip();
+  $('deliveryList').innerHTML=`${db.orders.map((o,i)=>`<div class="box">${orderText(o)}<div class="dm"></div><a href="${maps(o)}" target="_blank">Navigate (turn by turn)</a><div class="row"><button data-start="${i}">${trip===o.Order_ID?'Stop sharing':'Start trip'}</button><button class="alt" data-done="${i}">Delivered</button></div></div>`).join('')||'<p>No deliveries assigned.</p>'}`;
   $('main').querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{const id=db.orders[b.dataset.start].Order_ID,same=trip===id;stopTrip();
     if(same)return show('Deliveries');
     if(!navigator.geolocation)return say('Location services unavailable.',true);
@@ -576,16 +699,21 @@ function deliveries(add){
     showMap(b);watch=navigator.geolocation.watchPosition(p=>{if(!token||trip!==id)return;if(tripView&&tripView.el.isConnected)tripView.move([p.coords.latitude,p.coords.longitude]);if(Date.now()-lastSent<20000)return;lastSent=Date.now();quiet('ping',{id:trip,lat:p.coords.latitude,lng:p.coords.longitude}).then(r=>{if(r.error)throw Error(r.error)}).catch(()=>say('Location update failed. Check your connection.',true))},()=>{if(trip===id){stopTrip();show('Deliveries');say('Location sharing stopped. Check permissions.',true)}},{enableHighAccuracy:true});
     b.textContent='Stop sharing'});
   function showMap(b){if($('dmap'))$('dmap').remove();b.closest('.box').querySelector('.dm').innerHTML='<div id="dmap" style="height:320px"></div>';tripMap(db.orders[b.dataset.start])}
-  const active=db.orders.findIndex(o=>o.Order_ID===trip);if(active>=0)showMap($('main').querySelector(`[data-start="${active}"]`));
+  const active=db.orders.findIndex(o=>o.Order_ID===trip);
+  if(active>=0){const b=$('main').querySelector(`[data-start="${active}"]`);if(activeMap&&tripView&&tripView.el===activeMap)b.closest('.box').querySelector('.dm').appendChild(activeMap);else showMap(b)}
+
   $('main').querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{const id=db.orders[b.dataset.done].Order_ID;if(confirm('Mark as delivered?')){if(trip===id)stopTrip();save('delivered',{id},'Delivery completed.')}});
+  };draw();onRefresh(d=>[d.products,d.orders.map(({Driver_Lat,Driver_Lng,Location_At,...o})=>o)],draw);
 }
 function users(add){
-  add(`<div class="box">${field('un','Name')}${field('ue','Email','email')}${field('up','Password (12+ characters, blank to keep)','password')}<label>Role<select id="ur">${options([['client','Client'],['driver','Driver'],['admin','Admin'],['disabled','Disabled']],'Choose role')}</select></label><button id="us">Save user</button></div>${db.users.map((u,i)=>`<div class="box"><p><b>${esc(u.Name||u.Email)}</b><br>${esc(u.Email)}, ${esc(u.Role)}</p><button class="alt" data-u="${i}">Edit</button></div>`).join('')}`);
-  $('main').querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const u=db.users[b.dataset.u];$('up').value='';$('un').value=u.Name;$('ue').value=u.Email;$('ur').value=u.Role;scrollTo(0,0)});
+  add(`<div class="box">${field('un','Name')}${field('ue','Email','email')}${field('up','Password (12+ characters, blank to keep)','password')}<label>Role<select id="ur">${options([['client','Client'],['driver','Driver'],['admin','Admin'],['disabled','Disabled']],'Choose role')}</select></label><button id="us">Save user</button></div><div id="userList"></div>`);
+  const draw=()=>{$('userList').innerHTML=`${db.users.map((u,i)=>`<div class="box"><p><b>${esc(u.Name||u.Email)}</b><br>${esc(u.Email)}, ${esc(u.Role)}</p><button class="alt" data-u="${i}">Edit</button></div>`).join('')}`;};draw();onRefresh(d=>d.users,draw);
+  $('userList').onclick=e=>{if(e.target.dataset.u===undefined)return;const u=db.users[e.target.dataset.u];$('up').value='';$('un').value=u.Name;$('ue').value=u.Email;$('ur').value=u.Role;scrollTo(0,0)};
   $('us').onclick=()=>save('saveUser',{name:$('un').value,email:$('ue').value,password:$('up').value,role:$('ur').value},'User saved.');
 }
 function reprint(){page='In Stock';show(page);say('Tap "Print labels", or "Show boxes" for a single label.')}
 function labels(qrs){
+  refreshHook=null;
   if(!window.QRCode){show('In Stock');return say('Label service unavailable. Reprint from Inventory when connected.',true)}
   $('main').innerHTML='<div class="noprint box"><label>Copies of each label<input id="cp" type="number" min="1" max="1" readonly value="1"></label><div class="row"><button id="pt">Print</button><button class="alt" id="bk">Back</button></div></div><div id="labels"></div>';
   const draw=()=>{$('labels').innerHTML='';qrs.forEach(q=>{const s=db.stock.find(x=>x.QR_No===q);if(!s)return;const p=prod(s.Product_ID);
