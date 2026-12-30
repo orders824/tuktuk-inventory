@@ -119,6 +119,18 @@ main{max-width:none;margin:0;padding:0}
 #hud{position:sticky;top:66px;z-index:3;background:#17211dee;color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:8px;max-height:35vh;overflow:auto}
 #hud div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}#hud b{font-size:22px}#hud .full{color:#8fe38f}
 #map{border-radius:10px;margin-bottom:8px;z-index:0}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+@media(min-width:900px){#grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#q,#bf{width:100%;margin-bottom:8px}
+#grid .card{background:#fff;border:1px solid #e6ded8;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
+#grid .main{width:100%;aspect-ratio:1;object-fit:contain;background:#f6f4f2;border-radius:6px}
+#grid .thumb{width:34px;height:34px;margin:0 auto}
+#grid span{color:var(--g)}#grid span.none{color:var(--r)}
+.step{display:flex;margin-top:auto}.step button{min-width:28px;min-height:38px;padding:0;flex:0 0 28px}
+.step input{min-width:0;width:100%;min-height:38px;padding:0;text-align:center;border-radius:0;-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{-webkit-appearance:none}
+#bar{position:sticky;bottom:90px;width:100%;z-index:3;box-shadow:0 4px 14px #0003}
+.dm{margin:8px 0}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -208,7 +220,7 @@ const days=d=>{const n=s=>{const[a,b,c]=s.split('-');return Date.UTC(c,b-1,a)};r
 
 function show(p){
   [...$('nav').children].forEach(b=>b.className=b.textContent===p?'on':'');
-  clearInterval(poll);
+  clearInterval(poll);stopCam();
   const m=$('main');m.innerHTML=`<h2 class="noprint">${esc(p)}</h2>`;
   const add=h=>m.insertAdjacentHTML('beforeend',h);
   if(p==='Dashboard'&&db)dashboard(add);
@@ -253,7 +265,7 @@ function show(p){
       if(!boxOf(q))return say(`${q} is not in stock (already removed or wrong QR).`,true);
       if(basket.includes(q))return say(`${q} is already in the cart.`,true);
       basket.push(q);$('qr').value='';if(navigator.vibrate)navigator.vibrate(120);draw();say(`Added. ${basket.length} box(es) in cart.`)};
-    wireScanner(addBox,true);draw();
+    wireScanner(addBox,true);draw();live(addBox,true);
   }
   if(p==='In Stock'){
     add(`<div class="row">${field('s','Search name, ID, batch or QR','search')}<label>Brand<select id="fb">${options(brands().map(b=>[b,b]),'All brands')}</select></label><label>Status<select id="fs">${options([['Sealed','Sealed'],['Opened','Opened']],'All')}</select></label><label>Expiry<select id="fe">${options([[90,'Within 90 days'],[60,'Within 60 days'],[30,'Within 30 days'],[-1,'Expired']],'All')}</select></label></div><p>Yellow: expires within 60 days. Red: expired or expires today.</p><div id="list"></div>`);
@@ -338,7 +350,7 @@ let poll,watch,trip='',lastSent=0,order={};
 function menu(){
   const list=MENUS[db.role];if(!list.includes(page))page=list[0];
   $('nav').innerHTML='';
-  list.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
+  list.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries','Shop'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
 }
 const quiet=(a,d)=>fetch(API_URL,{method:'POST',body:JSON.stringify({fn:'api',args:[token,a,d,Date.now()+'-'+Math.random()]})}).then(r=>r.json());
 const shrink=file=>new Promise((ok,no)=>{if(!file)return ok('');const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8))};i.onerror=no;i.src=URL.createObjectURL(file)});
@@ -349,13 +361,33 @@ const maps=o=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURICom
 const orderText=o=>`<h3>${esc(o.Order_ID)}: ${esc(o.Status)}</h3><p><b>${esc(o.Client_Name)}</b>, ${esc(o.Phone)}<br>${esc(o.Address)}<br>Ordered ${esc(o.Created_At)}${o.Driver_Name?`<br>Driver: ${esc(o.Driver_Name)}, ${mins(o)} min`:''}</p><ul>${items(o).map(x=>`<li>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}: ${x.qty} box(es)</li>`).join('')}</ul>`;
 
 function shop(add){
-  add(`${db.products.map(p=>`<div class="box card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:''}${p.Image2?`<img class="thumb" src="${esc(p.Image2)}" alt="">`:''}<small>${esc(p.Brand)}</small><h3>${esc(full(p))}</h3><label>Boxes<input type="number" min="0" inputmode="numeric" data-id="${esc(p.Product_ID)}" value="${order[p.Product_ID]||''}"></label></div>`).join('')}
-  <div class="box"><h3>Delivery details</h3><label>Delivery address<input id="ad"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div>`);
-  const m=$('main');let at={};
-  m.querySelectorAll('[data-id]').forEach(i=>i.oninput=()=>order[i.dataset.id]=Number(i.value));
-  m.querySelectorAll('.thumb').forEach(t=>t.onclick=()=>{const b=t.parentElement.querySelector('.main');if(b)[b.src,t.src]=[t.src,b.src]});
+  add(`<input id="q" type="search" placeholder="Search products"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="grid"></div>
+  <div class="box" id="checkout"><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div><button id="bar"></button>`);
+  let at={};
+  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('bar').textContent=`Review order: ${n} box(es)`;$('bar').hidden=!n};
+  const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
+    $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
+      order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
+      return `<div class="card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:'<div class="main"></div>'}${p.Image2?`<img class="thumb" src="${esc(p.Image2)}" alt="">`:''}<small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+' box(es) available':'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
+  const set=(id,n)=>{const max=prod(id).Available;if(n>max)say(`Only ${max} box(es) available.`,true);order[id]=Math.max(0,Math.min(Math.floor(n)||0,max));$('grid').querySelector(`input[data-id="${CSS.escape(id)}"]`).value=order[id];total()};
+  $('grid').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));if(e.target.className==='thumb'){const m=e.target.parentElement.querySelector('img.main');if(m)[m.src,e.target.src]=[e.target.src,m.src]}};
+  $('grid').onchange=e=>{if(e.target.dataset.id)set(e.target.dataset.id,Number(e.target.value))};
+  $('q').oninput=$('bf').onchange=draw;draw();
+  $('bar').onclick=()=>$('checkout').scrollIntoView({behavior:'smooth'});
   $('loc').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{at={lat:p.coords.latitude,lng:p.coords.longitude};say('Location added.')},()=>say('Could not get your location.',true),{enableHighAccuracy:true});
   $('place').onclick=()=>save('placeOrder',{items:Object.entries(order).filter(x=>x[1]>0).map(([id,qty])=>({id,qty})),address:$('ad').value,phone:$('ph').value,...at},'Order placed.',()=>{order={};page='My Orders';show(page)});
+}
+let tripView;
+function tripMap(o){
+  const el=$('dmap');if(!el)return;el.hidden=false;
+  const map=L.map(el).setView([12.97,77.59],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  let me,dest,line;
+  const view={el,move(p){if(!me)me=L.circleMarker(p,{color:'#ed5d2a',radius:10,fillOpacity:1}).addTo(map).bindTooltip('You',{permanent:true});else me.setLatLng(p);
+    if(dest){if(line)line.setLatLngs([p,dest]);else{line=L.polyline([p,dest],{color:'#274e29',dashArray:'6 8'}).addTo(map);map.fitBounds([p,dest],{padding:[30,30]})}}else map.setView(p,15)}};
+  tripView=view;
+  const pin=d=>{dest=d;L.circleMarker(d,{color:'#274e29',radius:10,fillOpacity:1}).addTo(map).bindTooltip('Client',{permanent:true});map.setView(d,14)};
+  if(o.Lat)pin([+o.Lat,+o.Lng]);
+  else fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(o.Address)).then(r=>r.json()).then(r=>{if(r[0]&&el.isConnected)pin([+r[0].lat,+r[0].lon]);else say('Address not found on the map. Use Navigate.',true)}).catch(()=>{});
 }
 function track(o){
   $('panel').innerHTML=`<div class="box"><h3>${esc(o.Order_ID)}</h3><p id="seen"></p><div id="map" style="height:300px"></div><a href="${maps(o)}" target="_blank">Open destination in Google Maps</a></div>`;
@@ -389,18 +421,20 @@ function pack(o){
     if(!b)return no('Box not in stock');if(got.includes(q))return say('Already scanned.',true);
     const x=want.find(y=>y.id===b.Product_ID);if(!x)return no('Not in this order');if(count(x.id)>=x.qty)return no('Quantity already complete');
     got.push(q);$('qr').value='';draw();const p=prod(x.id),t=`${p.Brand} ${p.Product_Name}, ${count(x.id)} of ${x.qty}`;say(t);speak(t)};
-  wireScanner(scan,true);$('find').textContent='Add box';draw();
+  wireScanner(scan,true);$('find').textContent='Add box';draw();live(scan,true);
   $('as').onclick=()=>{const short=want.some(x=>count(x.id)<x.qty);
     if(!got.length||!$('drv').value)return say('Scan boxes and choose a driver.',true);
     if(confirm(short?'Some boxes are missing. Dispatch a partial order?':'Dispatch this order?')){stopCam();save('assignOrder',{id:o.Order_ID,driver:$('drv').value,qrs:got},'Order dispatched.',()=>show('Orders'))}};
 }
 function stopTrip(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;trip=''}
 function deliveries(add){
-  add(`<p>Keep this screen open during the trip. Your location is shared until you mark the order delivered.</p>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}<a href="${maps(o)}" target="_blank">Navigate</a><div class="row"><button data-start="${i}">${trip===o.Order_ID?'Sharing location':'Start trip'}</button><button class="alt" data-done="${i}">Delivered</button></div></div>`).join('')||'<p>No deliveries assigned.</p>'}`);
+  add(`<p>Keep this screen open during the trip. Your location is shared until you mark the order delivered.</p>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}<div class="dm"></div><a href="${maps(o)}" target="_blank">Navigate (turn by turn)</a><div class="row"><button data-start="${i}">${trip===o.Order_ID?'Sharing location':'Start trip'}</button><button class="alt" data-done="${i}">Delivered</button></div></div>`).join('')||'<p>No deliveries assigned.</p>'}`);
   $('main').querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>{stopTrip();trip=db.orders[b.dataset.start].Order_ID;lastSent=0;
     if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
-    watch=navigator.geolocation.watchPosition(p=>{if(!token)return stopTrip();if(Date.now()-lastSent<20000)return;lastSent=Date.now();quiet('ping',{id:trip,lat:p.coords.latitude,lng:p.coords.longitude}).catch(()=>{})},()=>say('Allow location access to share your trip.',true),{enableHighAccuracy:true});
+    showMap(b);watch=navigator.geolocation.watchPosition(p=>{if(!token)return stopTrip();if(tripView&&tripView.el.isConnected)tripView.move([p.coords.latitude,p.coords.longitude]);if(Date.now()-lastSent<20000)return;lastSent=Date.now();quiet('ping',{id:trip,lat:p.coords.latitude,lng:p.coords.longitude}).catch(()=>{})},()=>say('Allow location access to share your trip.',true),{enableHighAccuracy:true});
     b.textContent='Sharing location'});
+  function showMap(b){if($('dmap'))$('dmap').remove();b.closest('.box').querySelector('.dm').innerHTML='<div id="dmap" style="height:320px"></div>';tripMap(db.orders[b.dataset.start])}
+  const active=db.orders.findIndex(o=>o.Order_ID===trip);if(active>=0)showMap($('main').querySelector(`[data-start="${active}"]`));
   $('main').querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{const id=db.orders[b.dataset.done].Order_ID;if(confirm('Mark as delivered?')){if(trip===id)stopTrip();save('delivered',{id},'Delivery completed.')}});
 }
 function users(add){
