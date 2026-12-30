@@ -124,7 +124,7 @@ main{max-width:none;margin:0;padding:0}
 #q,#bf{width:100%;margin-bottom:8px}
 #grid .card{background:#fff;border:1px solid #e6ded8;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:1.3;overflow-wrap:anywhere}
 #grid .main{width:100%;aspect-ratio:1;object-fit:contain;background:#f6f4f2;border-radius:6px}
-#grid .thumb{width:34px;height:34px;margin:0 auto}
+#grid .thumbs{display:flex;justify-content:center;gap:4px}#grid .thumb{width:34px;height:34px;margin:0}
 #grid span{color:var(--g)}#grid span.none{color:var(--r)}
 .step{display:flex;margin-top:auto}.step button{min-width:28px;min-height:38px;padding:0;flex:0 0 28px}
 .step input{min-width:0;width:100%;min-height:38px;padding:0;text-align:center;border-radius:0;-moz-appearance:textfield}
@@ -238,12 +238,12 @@ function show(p){
   if(p==='Users')users(add);
   if(p==='Brands & Products'){
     let id='';
-    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<label>Main image<input id="i1" type="file" accept="image/*"></label><label>Second image<input id="i2" type="file" accept="image/*"></label><div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
+    add(`<div class="box">${field('b','Brand')}${field('n','Product name')}${field('q','Pieces per box','number')}${field('u','Unit / size (e.g. 500GM)')}<label>Main image (required)<input id="i1" type="file" accept="image/*"></label><label>Image 2 (optional)<input id="i2" type="file" accept="image/*"></label><label>Image 3 (optional)<input id="i3" type="file" accept="image/*"></label><div class="row"><button id="sv">Save product</button><button class="alt" id="cl">Clear form</button></div></div>${field('s','Search','search')}<div id="list"></div>`);
     const draw=()=>{const q=$('s').value.toLowerCase();$('list').innerHTML=table(['','Product_ID','Product name','Brand'],db.products.filter(x=>info(x).join(' ').toLowerCase().includes(q)).map(x=>`<tr><td><button class="alt" data-id="${esc(x.Product_ID)}">Edit</button></td>${cells(info(x))}</tr>`))};
     $('s').oninput=draw;draw();
     $('list').onclick=e=>{id=e.target.dataset.id;if(!id)return;const x=prod(id);$('b').value=x.Brand;$('n').value=x.Product_Name;$('q').value=x.Pieces_Per_Box;$('u').value=x.Unit;scrollTo(0,0)};
     $('cl').onclick=()=>show(p);
-    $('sv').onclick=async()=>{let image1,image2;try{image1=await shrink($('i1').files[0]);image2=await shrink($('i2').files[0])}catch(e){return say('Could not read that image. Try a JPG or PNG.',true)}save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value,image1,image2},'Product saved.')};
+    $('sv').onclick=async()=>{let image1,image2,image3;if(!$('i1').files[0]&&!prod(id).Image1)return say('Add the main image.',true);try{image1=await shrink($('i1').files[0]);image2=await shrink($('i2').files[0]);image3=await shrink($('i3').files[0])}catch(e){return say('Could not read that image. Try a JPG or PNG.',true)}save('saveProduct',{id,brand:$('b').value,name:$('n').value,pieces:$('q').value,unit:$('u').value,image1,image2,image3},'Product saved.')};
   }
   if(p==='Stock Update'){
     add(`<div class="box">${picker()}${field('bn','Batch No.')}<div class="row">${field('md','Production date','date')}${field('ex','Expiry date','date')}</div>${field('bx','No. of boxes','number')}<button class="alt" id="nx">Add next product</button></div><div id="cart"></div><div class="row"><button id="fin">Save and show labels</button><button class="alt" id="re">Reprint labels</button></div>`);
@@ -376,11 +376,11 @@ function shop(add){
   const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
     $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
       order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
-      return `<div class="card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:'<div class="main"></div>'}${p.Image2?`<img class="thumb" src="${esc(p.Image2)}" alt="">`:''}<small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+' box(es) available':'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
+      return `<div class="card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:'<div class="main"></div>'}<div class="thumbs">${[p.Image2,p.Image3].filter(Boolean).map(u=>`<img class="thumb" src="${esc(u)}" alt="">`).join('')}</div><small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+' box(es) available':'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
   const lines=()=>{$('lines').innerHTML=Object.entries(order).filter(x=>x[1]>0).map(([id,n])=>{const p=prod(id),k=esc(id);
     return `<div class="line"><span><small>${esc(p.Brand)}</small><br><b>${esc(full(p))}</b></span><div class="step"><button data-d="-1" data-id="${k}" aria-label="Less">−</button><b>${n}</b><button data-d="1" data-id="${k}" aria-label="More">+</button></div><button class="alt" data-del="${k}">Remove</button></div>`}).join('')||'<p>Your bag is empty.</p>';$('place').disabled=!$('lines').querySelector('.line')};
   const set=(id,n)=>{const max=prod(id).Available;if(n>max)say(`Only ${max} box(es) available.`,true);order[id]=Math.max(0,Math.min(Math.floor(n)||0,max));const box=$('grid').querySelector(`input[data-id="${CSS.escape(id)}"]`);if(box)box.value=order[id];total()};
-  $('grid').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));if(e.target.className==='thumb'){const m=e.target.parentElement.querySelector('img.main');if(m)[m.src,e.target.src]=[e.target.src,m.src]}};
+  $('grid').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));if(e.target.className==='thumb'){const m=e.target.closest('.card').querySelector('img.main');if(m)[m.src,e.target.src]=[e.target.src,m.src]}};
   $('grid').onchange=e=>{if(e.target.dataset.id)set(e.target.dataset.id,Number(e.target.value))};
   $('q').oninput=$('bf').onchange=draw;draw();
   $('bar').onclick=()=>{lines();$('sheet').hidden=false};
