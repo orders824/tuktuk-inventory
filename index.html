@@ -132,6 +132,13 @@ main{max-width:none;margin:0;padding:0}
 #bar{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:50%;padding:0;margin:0;background:#fff;border:2px solid var(--o);font-size:28px;z-index:3;box-shadow:0 4px 14px #0003}
 #count{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;padding:0 6px;background:var(--od);color:#fff;font:700 13px/24px system-ui,sans-serif}
 .dm{margin:8px 0}
+#sheet{position:fixed;inset:0;z-index:5;background:#0007;overflow-y:auto;padding:24px 10px 10px}
+#sheet>.box{max-width:560px;margin:0 auto}
+#msg{z-index:7}
+.line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #eee}
+.line>span{flex:1 1 100%}
+.line .step{align-items:center;margin:0;gap:12px}.line .step button{flex:0 0 42px;min-height:42px}
+.line>button{min-height:42px}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -363,18 +370,22 @@ const orderText=o=>`<h3>${esc(o.Order_ID)}: ${esc(o.Status)}</h3><p><b>${esc(o.C
 
 function shop(add){
   add(`<input id="q" type="search" placeholder="Search products"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="grid"></div>
-  <div class="box" id="checkout"><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div><button id="bar" aria-label="Review order">🛍️<b id="count"></b></button>`);
+  <div id="sheet" hidden><div class="box"><button class="alt" id="close">✕ Close</button><h3>Review your order</h3><div id="lines"></div><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div></div><button id="bar" aria-label="Review order">🛍️<b id="count"></b></button>`);
   let at={};
   const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
   const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
     $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
       order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
       return `<div class="card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:'<div class="main"></div>'}${p.Image2?`<img class="thumb" src="${esc(p.Image2)}" alt="">`:''}<small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+' box(es) available':'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
-  const set=(id,n)=>{const max=prod(id).Available;if(n>max)say(`Only ${max} box(es) available.`,true);order[id]=Math.max(0,Math.min(Math.floor(n)||0,max));$('grid').querySelector(`input[data-id="${CSS.escape(id)}"]`).value=order[id];total()};
+  const lines=()=>{$('lines').innerHTML=Object.entries(order).filter(x=>x[1]>0).map(([id,n])=>{const p=prod(id),k=esc(id);
+    return `<div class="line"><span><small>${esc(p.Brand)}</small><br><b>${esc(full(p))}</b></span><div class="step"><button data-d="-1" data-id="${k}" aria-label="Less">−</button><b>${n}</b><button data-d="1" data-id="${k}" aria-label="More">+</button></div><button class="alt" data-del="${k}">Remove</button></div>`}).join('')||'<p>Your bag is empty.</p>';$('place').disabled=!$('lines').querySelector('.line')};
+  const set=(id,n)=>{const max=prod(id).Available;if(n>max)say(`Only ${max} box(es) available.`,true);order[id]=Math.max(0,Math.min(Math.floor(n)||0,max));const box=$('grid').querySelector(`input[data-id="${CSS.escape(id)}"]`);if(box)box.value=order[id];total()};
   $('grid').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));if(e.target.className==='thumb'){const m=e.target.parentElement.querySelector('img.main');if(m)[m.src,e.target.src]=[e.target.src,m.src]}};
   $('grid').onchange=e=>{if(e.target.dataset.id)set(e.target.dataset.id,Number(e.target.value))};
   $('q').oninput=$('bf').onchange=draw;draw();
-  $('bar').onclick=()=>$('checkout').scrollIntoView({behavior:'smooth'});
+  $('bar').onclick=()=>{lines();$('sheet').hidden=false};
+  $('close').onclick=()=>$('sheet').hidden=true;
+  $('lines').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));else if(d.del)set(d.del,0);else return;lines()};
   $('loc').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{at={lat:p.coords.latitude,lng:p.coords.longitude};say('Location added.')},()=>say('Could not get your location.',true),{enableHighAccuracy:true});
   $('place').onclick=()=>save('placeOrder',{items:Object.entries(order).filter(x=>x[1]>0).map(([id,qty])=>({id,qty})),address:$('ad').value,phone:$('ph').value,...at},'Order placed.',()=>{order={};page='My Orders';show(page)});
 }
