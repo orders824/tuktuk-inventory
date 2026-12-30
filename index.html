@@ -129,7 +129,8 @@ main{max-width:none;margin:0;padding:0}
 .step{display:flex;margin-top:auto}.step button{min-width:28px;min-height:38px;padding:0;flex:0 0 28px}
 .step input{min-width:0;width:100%;min-height:38px;padding:0;text-align:center;border-radius:0;-moz-appearance:textfield}
 .step input::-webkit-inner-spin-button{-webkit-appearance:none}
-#bar{position:sticky;bottom:90px;width:100%;z-index:3;box-shadow:0 4px 14px #0003}
+#bar{position:fixed;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:50%;padding:0;margin:0;background:#fff;border:2px solid var(--o);font-size:28px;z-index:3;box-shadow:0 4px 14px #0003}
+#count{position:absolute;top:-6px;right:-6px;min-width:24px;height:24px;border-radius:12px;padding:0 6px;background:var(--od);color:#fff;font:700 13px/24px system-ui,sans-serif}
 .dm{margin:8px 0}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -362,9 +363,9 @@ const orderText=o=>`<h3>${esc(o.Order_ID)}: ${esc(o.Status)}</h3><p><b>${esc(o.C
 
 function shop(add){
   add(`<input id="q" type="search" placeholder="Search products"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="grid"></div>
-  <div class="box" id="checkout"><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div><button id="bar"></button>`);
+  <div class="box" id="checkout"><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div><button id="bar" aria-label="Review order">🛍️<b id="count"></b></button>`);
   let at={};
-  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('bar').textContent=`Review order: ${n} box(es)`;$('bar').hidden=!n};
+  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
   const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
     $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
       order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
