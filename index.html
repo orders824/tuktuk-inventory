@@ -139,9 +139,45 @@ main{max-width:none;margin:0;padding:0}
 .line>span{flex:1 1 100%}
 .line .step{align-items:center;margin:0;gap:12px}.line .step button{flex:0 0 42px;min-height:42px}
 .line>button{min-height:42px}
+/* ---------- premium theme ---------- */
+body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;background:linear-gradient(180deg,#fff6f0,#f5f7f4 320px) fixed}
+@media screen{header{position:sticky;top:0;z-index:4;background:#ffffffe0;backdrop-filter:blur(12px)}}
+h2{font-weight:800;letter-spacing:-.02em}
+.box{border:0;border-radius:20px;box-shadow:0 6px 24px #274e2914}
+button{background:linear-gradient(135deg,var(--o),var(--od));border-color:transparent;border-radius:14px;transition:transform .15s,box-shadow .2s}
+button:active{transform:scale(.95)}
+@media(hover:hover){button:hover{box-shadow:0 6px 16px #ed5d2a40}#grid .card:hover{transform:translateY(-4px)}}
+input,select{border-radius:14px;border:1px solid #e3ddd7;background:#fff}
+nav{backdrop-filter:blur(12px)}
+nav button{background:#fff}nav button::before{content:attr(data-i);display:block;font-size:20px}
+nav button.on{background:linear-gradient(135deg,#356b39,var(--g));box-shadow:0 4px 12px #274e2955}
+.hero{background:linear-gradient(135deg,var(--g),#3d7a42);color:#fff;border-radius:22px;padding:18px 20px;margin-bottom:12px}
+.hero h3{color:#fff;font-size:22px;margin:0}.hero p{margin:4px 0 0;opacity:.85}
+button.tile{background:#fff;border:0;border-radius:20px;box-shadow:0 6px 20px #274e2914}
+button.tile.warn{background:#fff3ea}
+#chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}
+#chips .chip{flex:none;min-height:40px;border-radius:99px;background:#fff;color:var(--g);border:1px solid #e3ddd7}
+#chips .chip.on{background:var(--g);color:#fff}#bf{display:none}#so{width:100%}
+#grid .card{border:0;border-radius:16px;box-shadow:0 4px 16px #274e2917;transition:transform .2s}
+.steps{display:flex;margin:10px 0;font-size:12px;color:#8a938e;text-align:center}
+.steps span{flex:1;border-top:4px solid #e6e2de;padding-top:6px}
+.steps span.done{border-color:var(--o);color:var(--g);font-weight:700}
+.steps span.now{animation:pulse 1.4s infinite}
+#msg{border-radius:14px}
+#msg.busy::before{content:'';display:inline-block;width:14px;height:14px;margin-right:10px;border:2px solid #ffffff66;border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
+main>*,#login{animation:rise .4s ease backwards}
+main>*:nth-child(3){animation-delay:.06s}main>*:nth-child(4){animation-delay:.12s}main>*:nth-child(n+5){animation-delay:.18s}
+main>#sheet{animation:none}#sheet>.box{animation:up .3s ease}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes up{from{transform:translateY(60px);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media print{body{background:#fff}main>*{animation:none}}
 </style>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap">
 </head>
 <body>
 <header><h1><img id="hlogo" alt="tuk tuk Pantry"><span>Inventory</span></h1><button id="out" class="alt" hidden>Logout</button></header>
@@ -192,7 +228,7 @@ let preset=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 try{token=sessionStorage.getItem('t')||''}catch(e){}
-function say(t,err,stay){clearTimeout(timer);const m=$('msg');m.textContent=t;m.className=err?'err':'';m.hidden=!t;if(!stay)timer=setTimeout(()=>m.hidden=true,5000)}
+function say(t,err,stay){clearTimeout(timer);const m=$('msg');m.textContent=t;m.className=err?'err':stay?'busy':'';m.hidden=!t;if(!stay)timer=setTimeout(()=>m.hidden=true,5000)}
 function server(fn,args,done){
   if(busy)return;busy=true;say('Loading…',false,true);
   document.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -345,12 +381,14 @@ function dashboard(add){
   const gone=db.products.filter(p=>db.samples[p.Product_ID]===0);
   const byBrand=brands().map(b=>[b,sum(stock.filter(s=>prod(s.Product_ID).Brand===b))]).sort((a,b)=>b[1]-a[1]);
   const max=Math.max(1,...byBrand.map(x=>x[1]));
-  add(`<div class="tiles">${tile(sum(stock),'Boxes in stock','data-go="In Stock"')}${tile(sum(soon.filter(s=>s.left>0)),'Expiring in 60 days','data-go="In Stock" data-fe="60"','warn')}${tile(db.outToday??'–','Dispatched today','data-go="Dispatch"')}${tile(db.addedToday??sum(stock.filter(x=>String(x.Added_At).startsWith(db.today))),'Added today','data-go="In Stock"')}</div>
+  const hour=new Date().getHours();
+  add(`<div class="hero"><h3>Good ${hour<12?'morning':hour<17?'afternoon':'evening'}</h3><p>${esc(db.today)}</p></div><div class="tiles">${tile(sum(stock),'Boxes in stock','data-go="In Stock"')}${tile(sum(soon.filter(s=>s.left>0)),'Expiring in 60 days','data-go="In Stock" data-fe="60"','warn')}${tile(db.outToday??'–','Dispatched today','data-go="Dispatch"')}${tile(db.addedToday??sum(stock.filter(x=>String(x.Added_At).startsWith(db.today))),'Added today','data-go="In Stock"')}</div>
   <div class="box row"><button data-go="Stock Update">Add stock</button><button data-go="Dispatch" data-click="scan">Scan dispatch</button><button data-go="Sample Products" data-click="new">Open sample box</button></div>
   ${section('Expired and expiring soon',batches.map(s=>item(`${title(prod(s.Product_ID))}, batch ${s.Batch_No}`,`${s.n} box(es), ${s.left<=0?'EXPIRED':s.left+' days'}`,`data-go="In Stock" data-s="${esc(s.Batch_No)}"`,s.left<=0?'bad':'warn')))}
   ${section(`Low stock (${LOW_STOCK} boxes or fewer)`,low.map(x=>item(title(x.p),x.n+' box(es)',`data-go="${x.n?'In Stock':'Stock Update'}" data-s="${x.n?esc(x.p.Product_ID):''}"`)))}
   ${section('Samples finished',gone.map(p=>item(title(p),'Open a box','data-go="Sample Products"')))}
   ${section('Stock by brand',byBrand.map(([b,n])=>`<div class="bar"><span>${esc(b)}</span><b>${n}</b><i style="width:${n/max*100}%"></i></div>`))}`);
+  $('main').querySelectorAll('.tile b').forEach(el=>{const end=Number(el.textContent);if(!end)return;const t0=performance.now();const step=t=>{const k=Math.min(1,(t-t0)/700);el.textContent=Math.round(end*k);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)});
   $('main').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const d=el.dataset;page=d.go;preset=d.go==='In Stock'?{s:d.s,fe:d.fe}:null;show(page);scrollTo(0,0);if(d.click)$(d.click).click()});
 }
 const MENUS={admin:['Dashboard','Orders','Stock Update','Dispatch','In Stock','Sample Products','Brands & Products','Users'],client:['Shop','My Orders'],driver:['Deliveries']};
@@ -358,7 +396,7 @@ let poll,watch,trip='',lastSent=0,order={};
 function menu(){
   const list=MENUS[db.role];if(!list.includes(page))page=list[0];
   $('nav').innerHTML='';
-  list.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries','Shop'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
+  list.forEach(p=>{const b=document.createElement('button');b.textContent=p;b.dataset.i={Dashboard:'📊',Orders:'🧾','My Orders':'🧾','Stock Update':'📥',Dispatch:'🚚','In Stock':'📦','Sample Products':'🧪','Brands & Products':'🏷️',Users:'👥',Shop:'🛒',Deliveries:'🛵'}[p];b.onclick=()=>{if(!busy){page=p;['Dashboard','Orders','My Orders','Deliveries','Shop'].includes(p)?load():show(p)}};$('nav').appendChild(b)});
 }
 const quiet=(a,d)=>fetch(API_URL,{method:'POST',body:JSON.stringify({fn:'api',args:[token,a,d,Date.now()+'-'+Math.random()]})}).then(r=>r.json());
 const shrink=file=>new Promise((ok,no)=>{if(!file)return ok('');const i=new Image();i.onload=()=>{const k=Math.min(1,800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.8))};i.onerror=no;i.src=URL.createObjectURL(file)});
@@ -366,15 +404,16 @@ const items=o=>JSON.parse(o.Items);
 const when=s=>{const[d,t]=s.split(' '),[a,b,c]=d.split('-');return new Date(`${c}-${b}-${a}T${t}+05:30`)};
 const mins=o=>o.Assigned_At?Math.round(((o.Delivered_At?when(o.Delivered_At):Date.now())-when(o.Assigned_At))/60000):0;
 const maps=o=>'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(o.Lat?o.Lat+','+o.Lng:o.Address);
-const orderText=o=>`<h3>${esc(o.Order_ID)}: ${esc(o.Status)}</h3><p><b>${esc(o.Client_Name)}</b>, ${esc(o.Phone)}<br>${esc(o.Address)}<br>Ordered ${esc(o.Created_At)}${o.Driver_Name?`<br>Driver: ${esc(o.Driver_Name)}, ${mins(o)} min`:''}</p><ul>${items(o).map(x=>`<li>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}: ${x.qty} box(es)</li>`).join('')}</ul>`;
+const steps=o=>{const n={New:0,Dispatched:1,Delivered:2}[o.Status];return `<div class="steps">${['Ordered','On the way','Delivered'].map((t,i)=>`<span class="${i<=n?'done':''}${i===n&&n<2?' now':''}">${t}</span>`).join('')}</div>`};
+const orderText=o=>`<h3>${esc(o.Order_ID)}</h3>${steps(o)}<p><b>${esc(o.Client_Name)}</b>, ${esc(o.Phone)}<br>${esc(o.Address)}<br>Ordered ${esc(o.Created_At)}${o.Driver_Name?`<br>Driver: ${esc(o.Driver_Name)}, ${mins(o)} min`:''}</p><ul>${items(o).map(x=>`<li>${esc(prod(x.id).Brand)} ${esc(full(prod(x.id)))}: ${x.qty} box(es)</li>`).join('')}</ul>`;
 
 function shop(add){
-  add(`<input id="q" type="search" placeholder="Search products"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="grid"></div>
+  add(`<input id="q" type="search" placeholder="Search products"><select id="bf">${options(brands().map(b=>[b,b]),'All brands')}</select><div id="chips">${['',...brands()].map(b=>`<button class="chip${b?'':' on'}" data-b="${esc(b)}">${esc(b||'All')}</button>`).join('')}</div><select id="so"><option value="name">Sort: Name</option><option value="brand">Sort: Brand</option><option value="stock">Sort: Most in stock</option></select><div id="grid"></div>
   <div id="sheet" hidden><div class="box"><button class="alt" id="close">✕ Close</button><h3>Review your order</h3><div id="lines"></div><h3>Delivery details</h3><label>Delivery address<input id="ad" autocomplete="street-address"></label>${field('ph','Phone','tel')}<button class="alt" id="loc">Add my current location</button><button id="place">Place order</button></div></div><button id="bar" aria-label="Review order">🛍️<b id="count"></b></button>`);
   let at={};
-  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
+  const total=()=>{const n=Object.values(order).reduce((a,b)=>a+b,0);$('count').textContent=n;$('bar').animate([{transform:'scale(1.25)'},{transform:'scale(1)'}],300);$('bar').setAttribute('aria-label',`Review order, ${n} boxes`);$('bar').hidden=!n};
   const draw=()=>{const q=$('q').value.toLowerCase(),f=$('bf').value;
-    $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
+    $('grid').innerHTML=db.products.filter(p=>(!f||p.Brand===f)&&(p.Brand+' '+full(p)).toLowerCase().includes(q)).sort((a,b)=>$('so').value==='stock'?b.Available-a.Available:$('so').value==='brand'?a.Brand.localeCompare(b.Brand):a.Product_Name.localeCompare(b.Product_Name)).map(p=>{const id=esc(p.Product_ID),max=p.Available;
       order[p.Product_ID]=Math.min(order[p.Product_ID]||0,max);
       return `<div class="card">${p.Image1?`<img class="main" src="${esc(p.Image1)}" alt="">`:'<div class="main"></div>'}<div class="thumbs">${[p.Image2,p.Image3].filter(Boolean).map(u=>`<img class="thumb" src="${esc(u)}" alt="">`).join('')}</div><small>${esc(p.Brand)}</small><b>${esc(full(p))}</b><span class="${max?'':'none'}">${max?max+' box(es) available':'Out of stock'}</span>${max?`<div class="step"><button data-d="-1" data-id="${id}">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-id="${id}" value="${order[p.Product_ID]}"><button data-d="1" data-id="${id}">+</button></div>`:''}</div>`}).join('')||'<p>No products found.</p>';total()};
   const lines=()=>{$('lines').innerHTML=Object.entries(order).filter(x=>x[1]>0).map(([id,n])=>{const p=prod(id),k=esc(id);
@@ -382,7 +421,9 @@ function shop(add){
   const set=(id,n)=>{const max=prod(id).Available;if(n>max)say(`Only ${max} box(es) available.`,true);order[id]=Math.max(0,Math.min(Math.floor(n)||0,max));const box=$('grid').querySelector(`input[data-id="${CSS.escape(id)}"]`);if(box)box.value=order[id];total()};
   $('grid').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));if(e.target.className==='thumb'){const m=e.target.closest('.card').querySelector('img.main');if(m)[m.src,e.target.src]=[e.target.src,m.src]}};
   $('grid').onchange=e=>{if(e.target.dataset.id)set(e.target.dataset.id,Number(e.target.value))};
-  $('q').oninput=$('bf').onchange=draw;draw();
+  $('q').oninput=$('so').onchange=draw;draw();
+  $('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;$('bf').value=b.dataset.b;$('chips').querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));draw()};
+  if(db.orders[0]){$('ad').value=db.orders[0].Address.replace(/^'/,'');$('ph').value=db.orders[0].Phone.replace(/^'/,'')}
   $('bar').onclick=()=>{lines();$('sheet').hidden=false};
   $('close').onclick=()=>$('sheet').hidden=true;
   $('lines').onclick=e=>{const d=e.target.dataset;if(d.d)set(d.id,(order[d.id]||0)+Number(d.d));else if(d.del)set(d.del,0);else return;lines()};
@@ -414,7 +455,8 @@ function track(o){
   poll=setInterval(()=>{if(!$('map'))return clearInterval(poll);quiet('load',{}).then(r=>{const x=r.ok&&r.ok.orders.find(y=>y.Order_ID===o.Order_ID);if(x&&$('map'))draw(x)}).catch(()=>{})},20000);
 }
 function ordersPage(add){
-  add(`<div id="panel"></div>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}${db.role==='admin'&&o.Status==='New'?`<button data-pack="${i}">Dispatch</button>`:''}${o.Status!=='New'?`<button class="alt" data-track="${i}">${o.Status==='Delivered'?'View map':'Track live'}</button>`:''}</div>`).join('')||'<p>No orders yet.</p>'}`);
+  add(`<div id="panel"></div>${db.orders.map((o,i)=>`<div class="box">${orderText(o)}${db.role==='admin'&&o.Status==='New'?`<button data-pack="${i}">Dispatch</button>`:''}${o.Status!=='New'?`<button class="alt" data-track="${i}">${o.Status==='Delivered'?'View map':'Track live'}</button>`:''}${db.role==='client'?`<button data-again="${i}">Order again</button>`:''}</div>`).join('')||'<p>No orders yet.</p>'}`);
+  $('main').querySelectorAll('[data-again]').forEach(b=>b.onclick=()=>{order={};items(db.orders[b.dataset.again]).forEach(x=>order[x.id]=x.qty);page='Shop';load()});
   $('main').querySelectorAll('[data-pack]').forEach(b=>b.onclick=()=>pack(db.orders[b.dataset.pack]));
   $('main').querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>track(db.orders[b.dataset.track]));
 }
